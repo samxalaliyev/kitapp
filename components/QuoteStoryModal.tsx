@@ -164,7 +164,7 @@ export function QuoteStoryModal({
     return { text: raw, fontSize, lineHeight };
   }, [quote]);
 
-  const deepLink = 'https://litera.app/book/' + (bookId || 'classic');
+  const deepLink = SOCIAL_CONFIG.getBookUrl(bookId);
 
   async function capture(): Promise<string | null> {
     if (!viewShotRef.current?.capture) return null;
@@ -266,6 +266,27 @@ export function QuoteStoryModal({
       if (!uri) {
         setError(t('story_modal_capture_error'));
         return;
+      }
+
+      const fileUri = uri.startsWith('file://') ? uri : 'file://' + uri;
+      if (RNShare && typeof RNShare.open === 'function') {
+        try {
+          await RNShare.open({
+            url: fileUri,
+            type: 'image/png',
+            title: t('story_modal_quote_share_title'),
+            message: `“${quote.trim().slice(0, 140)}” — Litera\n${deepLink}`,
+          });
+          return;
+        } catch (shareErr: any) {
+          if (
+            shareErr?.message === 'User did not share' ||
+            shareErr?.message?.includes('cancel') ||
+            shareErr?.message?.includes('dismiss')
+          ) {
+            return;
+          }
+        }
       }
 
       if (await Sharing.isAvailableAsync()) {

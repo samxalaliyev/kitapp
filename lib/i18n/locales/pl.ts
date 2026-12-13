@@ -525,5 +525,17 @@ export const plTranslations: Record<TranslationKey, string> = {
   test_notification_sent_title: 'Wysłano Powiadomienie Testowe',
   test_notification_sent_desc: 'Powiadomienie pojawi się na ekranie w ciągu 2 sekund.',
   notification_permission_denied: 'Brak uprawnień do powiadomień. Włącz je w ustawieniach urządzenia.',
+  plan_quarterly_title: 'Litera Pro na 3 miesiące',
+  plan_quarterly_period: '/ 3 mies.',
+  plan_save_badge: 'OSZCZĘDŹ {percent}%',
+  start_free_trial_btn: 'Wypróbuj {days} dni za darmo',
+  cancel_anytime_trust: 'Anuluj w dowolnym momencie w Google Play',
+  time_morning: 'Rano',
+  time_afternoon: 'Popołudnie',
+  time_evening: 'Wieczór',
+  time_night: 'Noc',
+  leaderboard_first_member: 'Jesteś pierwszym członkiem tej ligi!',
+  not_found_title: 'Ten ekran nie istnieje.',
+  not_found_go_home: 'Wróć na stronę główną',
 };
 

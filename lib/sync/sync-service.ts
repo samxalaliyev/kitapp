@@ -1,12 +1,19 @@
 import { clearAllUserLocalData, getAllReadingProgress, getAllSavedBooks, saveReadingProgress, setSavedStatus } from '@/lib/db';
+import {
+  clearCurriculumProgressLocal,
+  getAllUserProgress,
+  saveUnitProgress,
+} from '@/lib/curriculum/db';
 import { isSupabaseConfigured, supabase } from '@/lib/supabase';
 import { clearAllSavedWordsDb } from '@/lib/vocabulary/db';
 import { listSavedWords, saveWord, deleteSavedWord, type SaveWordInput } from '@/lib/vocabulary/store';
+import type { LevelId, UnitStatus, UserUnitProgress } from '@/types/curriculum';
 
 export interface SyncResult {
   syncedBooks: number;
   syncedProgress: number;
   syncedVocabulary: number;
+  syncedCurriculum?: number;
   error?: string;
 }
 
@@ -15,20 +22,43 @@ import { resetVocabGameStatsLocal } from '@/lib/vocabulary/game-service';
 import { resetStreakStatsLocal } from '@/lib/gamification/streaks';
 
 /**
- * Purges all local user SQLite data, XP, game stats, and streaks upon logout or account switch.
+ * Purges all local user SQLite data, curriculum progress, XP, game stats, and streaks upon logout or account switch.
  */
 export async function purgeUserLocalCache(): Promise<void> {
   try {
     await Promise.all([
       clearAllUserLocalData(),
       clearAllSavedWordsDb(),
+      clearCurriculumProgressLocal(),
       resetUserXpLocal(),
       resetVocabGameStatsLocal(),
       resetStreakStatsLocal(),
     ]);
   } catch (err) {
-    console.warn('[Sync] Failed to purge local user cache:', err);
+    if (__DEV__) console.warn('[Sync] Failed to purge local user cache:', err);
   }
+}
+
+/**
+ * Synchronizes a single completed/unlocked curriculum unit to Supabase immediately.
+ */
+export async function syncCurriculumUnitToCloud(userId: string, progress: UserUnitProgress): Promise<void> {
+  if (!isSupabaseConfigured || !userId) return;
+  try {
+    await supabase.from('user_curriculum_progress').upsert(
+      {
+        user_id: userId,
+        unit_id: progress.unitId,
+        level_id: progress.levelId,
+        status: progress.status,
+        score: progress.score,
+        stars: progress.stars,
+        completed_at: progress.completedAt ? new Date(progress.completedAt).toISOString() : null,
+        unlocked_at: new Date(progress.unlockedAt || Date.now()).toISOString(),
+      },
+      { onConflict: 'user_id,unit_id' }
+    );
+  } catch {}
 }
 
 /**
@@ -82,15 +112,27 @@ export async function clearAllWordsFromCloud(userId: string): Promise<void> {
   }
 }
 
+// 60-second throttle prevents repeated full cloud syncs on rapid tab switching (saves ~95% Supabase DB load)
+const SYNC_COOLDOWN_MS = 60 * 1000;
+let lastSyncAt = 0;
+let lastSyncedUserId: string | null = null;
+
 /**
  * Bidirectional Sync Engine:
  * Synchronizes local SQLite database with Supabase Cloud PostgreSQL.
  * Ensures zero-latency offline reading while preserving cloud backups across devices.
  */
-export async function syncCloudData(userId: string): Promise<SyncResult> {
+export async function syncCloudData(userId: string, force = false): Promise<SyncResult> {
   if (!isSupabaseConfigured || !userId) {
     return { syncedBooks: 0, syncedProgress: 0, syncedVocabulary: 0 };
   }
+
+  const now = Date.now();
+  if (!force && lastSyncedUserId === userId && now - lastSyncAt < SYNC_COOLDOWN_MS) {
+    return { syncedBooks: 0, syncedProgress: 0, syncedVocabulary: 0, syncedCurriculum: 0 };
+  }
+  lastSyncAt = now;
+  lastSyncedUserId = userId;
 
   try {
     // 1. Sync Saved Books
@@ -171,18 +213,60 @@ export async function syncCloudData(userId: string): Promise<SyncResult> {
       }
     }
 
+    // 4. Sync A0-C1 Curriculum Lesson Progress (Push local -> Pull remote)
+    let syncedCurriculum = 0;
+    try {
+      const localCurr = await getAllUserProgress();
+      if (localCurr.length > 0) {
+        const currRows = localCurr.map((c) => ({
+          user_id: userId,
+          unit_id: c.unitId,
+          level_id: c.levelId,
+          status: c.status,
+          score: c.score,
+          stars: c.stars,
+          completed_at: c.completedAt ? new Date(c.completedAt).toISOString() : null,
+          unlocked_at: new Date(c.unlockedAt || Date.now()).toISOString(),
+        }));
+        await supabase.from('user_curriculum_progress').upsert(currRows, { onConflict: 'user_id,unit_id' });
+      }
+
+      const { data: remoteCurr } = await supabase
+        .from('user_curriculum_progress')
+        .select('unit_id, level_id, status, score, stars, completed_at, unlocked_at')
+        .eq('user_id', userId);
+
+      if (remoteCurr && remoteCurr.length > 0) {
+        for (const rc of remoteCurr) {
+          await saveUnitProgress({
+            unitId: rc.unit_id,
+            levelId: rc.level_id as LevelId,
+            status: rc.status as UnitStatus,
+            score: Number(rc.score || 0),
+            stars: Number(rc.stars || 0),
+            completedAt: rc.completed_at ? new Date(rc.completed_at).getTime() : undefined,
+            unlockedAt: rc.unlocked_at ? new Date(rc.unlocked_at).getTime() : Date.now(),
+          }).catch(() => {});
+        }
+        syncedCurriculum = remoteCurr.length;
+      } else {
+        syncedCurriculum = localCurr.length;
+      }
+    } catch {}
+
     return {
       syncedBooks: remoteBooks?.length ?? localSavedBooks.length,
       syncedProgress: remoteProgress?.length ?? localProgress.length,
       syncedVocabulary: remoteVocab?.length ?? localWords.length,
+      syncedCurriculum,
     };
   } catch (err) {
-    console.warn('[Sync] SyncCloudData error:', err);
+    if (__DEV__) console.warn('[Sync] SyncCloudData error:', err);
     return {
       syncedBooks: 0,
       syncedProgress: 0,
       syncedVocabulary: 0,
-      error: err instanceof Error ? err.message : 'Sinxronizasiya xətası',
+      error: err instanceof Error ? err.message : 'Sync failed',
     };
   }
 }

@@ -157,31 +157,150 @@ function isGibberish(text: string): boolean {
   return false;
 }
 
-export function validateRegistrationEmail(rawEmail: string): EmailValidationResult {
+const EMAIL_ERRORS: Record<string, {
+  empty: string;
+  format: string;
+  disposable: string;
+  typo: string;
+  invalidUser: string;
+  invalidDomain: string;
+  invalidTld: string;
+}> = {
+  az: {
+    empty: 'E-poçt ünvanını daxil edin.',
+    format: 'Düzgün e-poçt formatı daxil edin (məs: ad@example.com).',
+    disposable: 'Müvəqqəti (birdəfəlik) e-poçt ünvanlarına icazə verilmir. Zəhmət olmasa daimi e-poçt daxil edin.',
+    typo: 'E-poçt domenində səhv aşkar edildi. Zəhmət olmasa düzgün ünvan daxil edin.',
+    invalidUser: 'Etibarsız e-poçt adı daxil edilib. Zəhmət olmasa real e-poçt ünvanınızı daxil edin.',
+    invalidDomain: 'Etibarsız e-poçt domeni aşkar edildi. Zəhmət olmasa real e-poçt daxil edin.',
+    invalidTld: 'Düzgün e-poçt uzantısı daxil edin (məs: .com, .az).',
+  },
+  en: {
+    empty: 'Please enter your email address.',
+    format: 'Please enter a valid email address (e.g. name@example.com).',
+    disposable: 'Temporary or disposable email addresses are not allowed. Please use a permanent email.',
+    typo: 'A typo was detected in your email domain. Please check and try again.',
+    invalidUser: 'Please enter a valid email address.',
+    invalidDomain: 'Please enter a valid email domain.',
+    invalidTld: 'Please enter a valid email extension (e.g. .com).',
+  },
+  tr: {
+    empty: 'Lütfen e-posta adresinizi girin.',
+    format: 'Geçerli bir e-posta formatı girin (örn. ad@example.com).',
+    disposable: 'Tek kullanımlık geçici e-posta adreslerine izin verilmiyor. Lütfen kalıcı bir e-posta girin.',
+    typo: 'E-posta alan adında yazım hatası tespit edildi. Lütfen kontrol edin.',
+    invalidUser: 'Geçersiz e-posta adı. Lütfen gerçek e-posta adresinizi girin.',
+    invalidDomain: 'Geçersiz e-posta alan adı. Lütfen gerçek bir e-posta girin.',
+    invalidTld: 'Geçerli bir e-posta uzantısı girin (örn. .com).',
+  },
+  ru: {
+    empty: 'Введите адрес электронной почты.',
+    format: 'Введите корректный email (например, name@example.com).',
+    disposable: 'Временные (одноразовые) email-адреса не допускаются. Используйте постоянную почту.',
+    typo: 'Обнаружена опечатка в домене email. Проверьте адрес.',
+    invalidUser: 'Укажите действительный адрес электронной почты.',
+    invalidDomain: 'Укажите действительный домен электронной почты.',
+    invalidTld: 'Укажите корректное расширение домена (например, .com).',
+  },
+  es: {
+    empty: 'Introduce tu correo electrónico.',
+    format: 'Introduce un correo válido (ej. nombre@example.com).',
+    disposable: 'No se permiten correos temporales. Usa una dirección permanente.',
+    typo: 'Se detectó un error en el dominio del correo.',
+    invalidUser: 'Introduce un nombre de correo válido.',
+    invalidDomain: 'Introduce un dominio de correo válido.',
+    invalidTld: 'Introduce una extensión de correo válida (ej. .com).',
+  },
+  de: {
+    empty: 'Bitte gib deine E-Mail-Adresse ein.',
+    format: 'Bitte gib eine gültige E-Mail-Adresse ein (z. B. name@example.com).',
+    disposable: 'Wegwerf-E-Mail-Adressen sind nicht erlaubt. Bitte nutze eine dauerhafte E-Mail.',
+    typo: 'Tippfehler in der E-Mail-Domain erkannt. Bitte überprüfen.',
+    invalidUser: 'Bitte gib eine gültige E-Mail-Adresse ein.',
+    invalidDomain: 'Bitte gib eine gültige E-Mail-Domain ein.',
+    invalidTld: 'Bitte gib eine gültige Domain-Endung ein (z. B. .com).',
+  },
+  fr: {
+    empty: 'Veuillez saisir votre adresse e-mail.',
+    format: 'Veuillez saisir une adresse e-mail valide (ex. nom@example.com).',
+    disposable: 'Les adresses e-mail jetables ne sont pas autorisées. Utilisez une adresse permanente.',
+    typo: 'Faute de frappe détectée dans le domaine de l’e-mail.',
+    invalidUser: 'Veuillez saisir une adresse e-mail valide.',
+    invalidDomain: 'Veuillez saisir un domaine e-mail valide.',
+    invalidTld: 'Veuillez saisir une extension valide (ex. .com).',
+  },
+  it: {
+    empty: 'Inserisci il tuo indirizzo email.',
+    format: 'Inserisci un indirizzo email valido (es. nome@example.com).',
+    disposable: 'Gli indirizzi email temporanei non sono consentiti.',
+    typo: 'Rilevato un errore nel dominio email.',
+    invalidUser: 'Inserisci un indirizzo email valido.',
+    invalidDomain: 'Inserisci un dominio email valido.',
+    invalidTld: 'Inserisci un’estensione email valida (es. .com).',
+  },
+  pt: {
+    empty: 'Digite seu endereço de e-mail.',
+    format: 'Digite um e-mail válido (ex. nome@example.com).',
+    disposable: 'E-mails temporários não são permitidos. Use um e-mail permanente.',
+    typo: 'Erro detectado no domínio do e-mail.',
+    invalidUser: 'Digite um endereço de e-mail válido.',
+    invalidDomain: 'Digite um domínio de e-mail válido.',
+    invalidTld: 'Digite uma extensão válida (ex. .com).',
+  },
+  pl: {
+    empty: 'Wpisz adres e-mail.',
+    format: 'Wpisz poprawny adres e-mail (np. nazwa@example.com).',
+    disposable: 'Tymczasowe adresy e-mail są niedozwolone. Użyj stałego adresu.',
+    typo: 'Wykryto literówkę w domenie e-mail.',
+    invalidUser: 'Wpisz prawdziwy adres e-mail.',
+    invalidDomain: 'Wpisz poprawną domenę e-mail.',
+    invalidTld: 'Wpisz poprawne rozszerzenie domeny (np. .com).',
+  },
+  cs: {
+    empty: 'Zadejte e-mailovou adresu.',
+    format: 'Zadejte platný e-mail (např. jmeno@example.com).',
+    disposable: 'Dočasné e-mailové adresy nejsou povoleny.',
+    typo: 'V doméně e-mailu byla zjištěna chyba.',
+    invalidUser: 'Zadejte platnou e-mailovou adresu.',
+    invalidDomain: 'Zadejte platnou doménu e-mailu.',
+    invalidTld: 'Zadejte platnou koncovku domény (např. .com).',
+  },
+  hu: {
+    empty: 'Add meg az e-mail címed.',
+    format: 'Érvényes e-mail címet adj meg (pl. nev@example.com).',
+    disposable: 'Eldobható e-mail címek nem engedélyezettek.',
+    typo: 'Elírás található az e-mail domainben.',
+    invalidUser: 'Adj meg érvényes e-mail címet.',
+    invalidDomain: 'Adj meg érvényes e-mail domaint.',
+    invalidTld: 'Adj meg érvényes végződést (pl. .com).',
+  },
+  uk: {
+    empty: 'Введіть адресу електронної пошти.',
+    format: 'Введіть коректний email (наприклад, name@example.com).',
+    disposable: 'Тимчасові email-адреси заборонені. Використовуйте постійну пошту.',
+    typo: 'Виявлено помилку в домені email.',
+    invalidUser: 'Введіть дійсну адресу електронної пошти.',
+    invalidDomain: 'Введіть дійсний домен електронної пошти.',
+    invalidTld: 'Введіть коректне розширення (наприклад, .com).',
+  },
+};
+
+export function validateRegistrationEmail(rawEmail: string, lang: string = 'en'): EmailValidationResult {
   const email = (rawEmail || '').trim().toLowerCase();
+  const msg = EMAIL_ERRORS[lang] || EMAIL_ERRORS.en;
 
   if (!email) {
-    return {
-      isValid: false,
-      error: 'E-poçt ünvanını daxil edin.',
-    };
+    return { isValid: false, error: msg.empty };
   }
 
-  // Standard RFC-compliant email structure check
   const emailRegex = /^[a-zA-Z0-9.!#$%&'*+/=?^_`{|}~-]+@[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?(?:\.[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?)+$/;
   if (!emailRegex.test(email)) {
-    return {
-      isValid: false,
-      error: 'Düzgün e-poçt formatı daxil edin (məs: ad@example.com).',
-    };
+    return { isValid: false, error: msg.format };
   }
 
   const parts = email.split('@');
   if (parts.length !== 2) {
-    return {
-      isValid: false,
-      error: 'Düzgün e-poçt formatı daxil edin.',
-    };
+    return { isValid: false, error: msg.format };
   }
 
   const [username, domain] = parts;
@@ -189,56 +308,31 @@ export function validateRegistrationEmail(rawEmail: string): EmailValidationResu
   const domainName = domainParts[0];
   const tld = domainParts.slice(1).join('.');
 
-  // 1. Block known disposable temporary services
   if (DISPOSABLE_EMAIL_DOMAINS.has(domain)) {
-    return {
-      isValid: false,
-      error: 'Müvəqqəti (birdəfəlik) e-poçt ünvanlarına icazə verilmir. Zəhmət olmasa daimi e-poçt ünvanınızı daxil edin (məs: amail.az, Gmail, Outlook).',
-    };
+    return { isValid: false, error: msg.disposable };
   }
 
-  // 2. Block typo domains
   if (TYPO_DOMAINS.has(domain)) {
-    return {
-      isValid: false,
-      error: 'E-poçt domenində səhv aşkar edildi. Zəhmət olmasa düzgün ünvan daxil edin.',
-    };
+    return { isValid: false, error: msg.typo };
   }
 
-  // 3. Fast path: If it's a known trusted domain (amail.az, gmail.com, etc.), allow immediately
   if (TRUSTED_DOMAINS.has(domain)) {
-    // Only check if username is blatant gibberish like jshshd
     if (isGibberish(username)) {
-      return {
-        isValid: false,
-        error: 'Etibarsız e-poçt adı daxil edilib. Zəhmət olmasa real e-poçt ünvanınızı daxil edin.',
-      };
+      return { isValid: false, error: msg.invalidUser };
     }
     return { isValid: true };
   }
 
-  // 4. For other domains: Check for keyboard smashing in domain (e.g., hsjdjf.com)
   if (isGibberish(domainName)) {
-    return {
-      isValid: false,
-      error: 'Etibarsız və ya uydurma e-poçt domeni aşkar edildi. Zəhmət olmasa real e-poçt daxil edin.',
-    };
+    return { isValid: false, error: msg.invalidDomain };
   }
 
-  // 5. Check for keyboard smashing in username (e.g., jshshd@...)
   if (isGibberish(username)) {
-    return {
-      isValid: false,
-      error: 'Etibarsız e-poçt adı daxil edilib. Zəhmət olmasa real e-poçt ünvanınızı daxil edin.',
-    };
+    return { isValid: false, error: msg.invalidUser };
   }
 
-  // 6. TLD validation (must be at least 2 chars, valid letters)
   if (!tld || tld.length < 2 || !/^[a-z.]+$/.test(tld)) {
-    return {
-      isValid: false,
-      error: 'Düzgün e-poçt uzantısı daxil edin (məs: .com, .az).',
-    };
+    return { isValid: false, error: msg.invalidTld };
   }
 
   return { isValid: true };

@@ -243,3 +243,15 @@ export async function getCachedUnit(unitId: string): Promise<CurriculumUnit | nu
     return null;
   }
 }
+
+export async function clearCurriculumProgressLocal(): Promise<void> {
+  try {
+    const db = await ensureCurriculumReady();
+    await db.runAsync('DELETE FROM curriculum_progress;');
+    await db.runAsync(
+      `INSERT OR IGNORE INTO curriculum_progress (unit_id, level_id, status, score, stars, unlocked_at)
+       VALUES ('a0_unit_01', 'A0', 'unlocked', 0, 0, ?);`,
+      [Date.now()]
+    );
+  } catch {}
+}

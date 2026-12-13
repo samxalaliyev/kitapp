@@ -14,10 +14,10 @@ import {
 export type TranslationSource =
   | 'offline_dict'
   | 'google_chrome'
-  | 'cloudflare_ai'
-  | 'mymemory'
   | 'google_gtx'
+  | 'google_at'
   | 'lingva'
+  | 'mymemory'
   | 'libretranslate';
 
 export interface TranslationResult {
@@ -222,17 +222,102 @@ async function tryGoogleAtSingle(
   return null;
 }
 
-// 3. MyMemory Pro Client (Gündəlik 50,000 söz kvotası)
+// Per-provider smart circuit breaker (0% Supabase load — 100% free distributed client-side engines)
+const PROVIDER_COOLDOWN_MS = 3 * 60 * 1000;
+const providerCooldownUntil: Record<string, number> = {};
+
+function isProviderHealthy(key: string): boolean {
+  return Date.now() >= (providerCooldownUntil[key] || 0);
+}
+
+function markProviderCooldown(key: string): void {
+  providerCooldownUntil[key] = Date.now() + PROVIDER_COOLDOWN_MS;
+}
+
+const LINGVA_MIRRORS = [
+  'https://lingva.ml',
+  'https://lingva.lunar.icu',
+  'https://translate.plausibility.cloud',
+];
+
+// 2b. Google GTX Free Client (Distributed per user IP, very high uptime)
+async function tryGoogleGtx(
+  text: string,
+  sourceLang: string,
+  targetLang: string,
+): Promise<TranslationResult | null> {
+  if (!isProviderHealthy('google_gtx')) return null;
+  try {
+    const url = `https://translate.googleapis.com/translate_a/single?client=gtx&sl=${encodeURIComponent(
+      sourceLang,
+    )}&tl=${encodeURIComponent(targetLang)}&dt=t&q=${encodeURIComponent(text)}`;
+
+    const response = await withTimeout(fetch(url), FAST_TIMEOUT_MS);
+    if (!response) return null;
+    if (response.status === 429 || response.status === 403) {
+      markProviderCooldown('google_gtx');
+      return null;
+    }
+    if (!response.ok) return null;
+    const data = await response.json();
+    if (Array.isArray(data) && Array.isArray(data[0])) {
+      const translated = data[0]
+        .map((item: any) => (item && item[0] ? item[0] : ''))
+        .join('')
+        .trim();
+      if (translated && !looksLikeError(translated)) {
+        return { source: text, translated, provider: 'google_gtx' };
+      }
+    }
+  } catch {}
+  return null;
+}
+
+// 3. Lingva Open-Source Free Mirror Cluster (No API key, rotating public instances)
+async function tryLingvaCluster(
+  text: string,
+  sourceLang: string,
+  targetLang: string,
+): Promise<TranslationResult | null> {
+  for (const base of LINGVA_MIRRORS) {
+    if (!isProviderHealthy(base)) continue;
+    try {
+      const url = `${base}/api/v1/${encodeURIComponent(sourceLang)}/${encodeURIComponent(
+        targetLang,
+      )}/${encodeURIComponent(text)}`;
+      const response = await withTimeout(fetch(url), FAST_TIMEOUT_MS);
+      if (!response) {
+        markProviderCooldown(base);
+        continue;
+      }
+      if (response.status === 429 || response.status === 403 || response.status >= 500) {
+        markProviderCooldown(base);
+        continue;
+      }
+      if (!response.ok) continue;
+      const data = (await response.json()) as LingvaResponse;
+      const translated = data?.translation?.trim();
+      if (translated && !looksLikeError(translated)) {
+        return { source: text, translated, provider: 'lingva' };
+      }
+    } catch {
+      markProviderCooldown(base);
+    }
+  }
+  return null;
+}
+
+// 4. MyMemory Free Public Client (5,000 chars/day FREE per user IP — no shared bottleneck)
 async function tryMyMemory(
   text: string,
   sourceLang: string,
   targetLang: string,
 ): Promise<TranslationResult | null> {
+  if (!isProviderHealthy('mymemory')) return null;
   try {
     const params = new URLSearchParams({
       q: text,
       langpair: `${sourceLang}|${targetLang}`,
-      de: 'admin@litera.app',
     });
 
     const response = await withTimeout(
@@ -240,11 +325,19 @@ async function tryMyMemory(
       1500,
     );
 
-    if (!response || !response.ok) return null;
+    if (!response) return null;
+    if (response.status === 429 || response.status === 403) {
+      markProviderCooldown('mymemory');
+      return null;
+    }
+    if (!response.ok) return null;
     const data = (await response.json()) as MyMemoryResponse;
     const translated = data.responseData?.translatedText?.trim();
 
-    if (!translated || data.responseStatus === 403 || looksLikeError(translated)) {
+    if (!translated || data.responseStatus === 403 || data.responseStatus === 429 || looksLikeError(translated)) {
+      if (data.responseStatus === 429 || data.responseStatus === 403) {
+        markProviderCooldown('mymemory');
+      }
       return null;
     }
 
@@ -254,6 +347,37 @@ async function tryMyMemory(
   }
 }
 
+// 5. LibreTranslate / Argos Open-Source Free Mirror (Last-resort fallback)
+async function tryLibreTranslate(
+  text: string,
+  sourceLang: string,
+  targetLang: string,
+): Promise<TranslationResult | null> {
+  if (!isProviderHealthy('libretranslate')) return null;
+  try {
+    const response = await withTimeout(
+      fetch('https://translate.argosopentech.com/translate', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ q: text, source: sourceLang, target: targetLang, format: 'text' }),
+      }),
+      2000,
+    );
+    if (!response || !response.ok) {
+      markProviderCooldown('libretranslate');
+      return null;
+    }
+    const data = (await response.json()) as LibreTranslateResponse;
+    const translated = data?.translatedText?.trim();
+    if (translated && !looksLikeError(translated)) {
+      return { source: text, translated, provider: 'libretranslate' };
+    }
+  } catch {
+    markProviderCooldown('libretranslate');
+  }
+  return null;
+}
+
 async function tryTranslatePipeline(
   text: string,
   sourceLang: string,
@@ -261,48 +385,59 @@ async function tryTranslatePipeline(
 ): Promise<TranslationResult | null> {
   const isWord = !text.includes(' ');
 
-  // 1. Run Google Chrome and Google AT engines concurrently to get the fastest sub-200ms response
-  const [chromeRes, atRes] = await Promise.all([
-    tryGoogleChromeDict(text, sourceLang, targetLang),
-    tryGoogleAtSingle(text, sourceLang, targetLang),
+  // 1. Parallel fast race across top 2 free Google endpoints (sub-200ms, distributed user IP, 0 backend cost)
+  const [chromeRes, gtxRes] = await Promise.all([
+    isProviderHealthy('google_chrome') ? tryGoogleChromeDict(text, sourceLang, targetLang) : Promise.resolve(null),
+    tryGoogleGtx(text, sourceLang, targetLang),
   ]);
 
   if (chromeRes && isValidTranslation(text, chromeRes.translated)) {
     return chromeRes;
   }
-  if (atRes && isValidTranslation(text, atRes.translated)) {
-    return atRes;
+  if (gtxRes && isValidTranslation(text, gtxRes.translated)) {
+    return gtxRes;
   }
 
-  // 2. If it's a word and direct translation wasn't valid, check root lemmas
+  // 2. Secondary Google Mobile endpoint
+  if (isProviderHealthy('google_at')) {
+    const atRes = await tryGoogleAtSingle(text, sourceLang, targetLang);
+    if (atRes && isValidTranslation(text, atRes.translated)) {
+      return atRes;
+    }
+  }
+
+  // 3. Lemma lookup in local offline dictionary & fast free endpoint
   if (isWord && text.length > 2) {
     const lemmas = getWordCandidateLemmas(text);
     for (const lemma of lemmas) {
       if (lemma.toLowerCase() === text.toLowerCase()) continue;
-      // Fast check offline dictionary for lemma first!
       const offlineLemma = getOfflineTranslation(lemma, targetLang as LanguageCode);
       if (offlineLemma && isValidTranslation(text, offlineLemma)) {
-        return {
-          source: text,
-          translated: offlineLemma,
-          provider: 'offline_dict',
-        };
+        return { source: text, translated: offlineLemma, provider: 'offline_dict' };
       }
-      const lemmaRes = await tryGoogleChromeDict(lemma, sourceLang, targetLang);
+      const lemmaRes = await tryGoogleGtx(lemma, sourceLang, targetLang);
       if (lemmaRes && isValidTranslation(text, lemmaRes.translated)) {
-        return {
-          source: text,
-          translated: lemmaRes.translated,
-          provider: 'google_chrome',
-        };
+        return { source: text, translated: lemmaRes.translated, provider: 'google_gtx' };
       }
     }
   }
 
-  // 3. Fallback: MyMemory (only if Google failed)
+  // 4. Free open-source Lingva mirror cluster
+  const lingvaRes = await tryLingvaCluster(text, sourceLang, targetLang);
+  if (lingvaRes && isValidTranslation(text, lingvaRes.translated)) {
+    return lingvaRes;
+  }
+
+  // 5. Free per-IP MyMemory API
   const myMemory = await tryMyMemory(text, sourceLang, targetLang);
   if (myMemory && isValidTranslation(text, myMemory.translated)) {
     return myMemory;
+  }
+
+  // 6. Free open-source LibreTranslate fallback
+  const libreRes = await tryLibreTranslate(text, sourceLang, targetLang);
+  if (libreRes && isValidTranslation(text, libreRes.translated)) {
+    return libreRes;
   }
 
   return null;

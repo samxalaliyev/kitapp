@@ -26,7 +26,7 @@ export default function RegisterScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const { colors } = useAppTheme();
-  const { t } = useLanguage();
+  const { t, uiLang } = useLanguage();
   const { register, verifyOtp, resendOtp, signInWithOAuth } = useAuth();
 
   // Registration step: 'form' (name, email, pass) or 'otp' (6-digit confirmation code)
@@ -82,9 +82,9 @@ export default function RegisterScreen() {
     }
 
     // 1. Client-side Disposable Domain Guard
-    const validation = validateRegistrationEmail(email);
+    const validation = validateRegistrationEmail(email, uiLang);
     if (!validation.isValid) {
-      setErrorMsg(validation.error || 'Düzgün e-poçt ünvanı daxil edin.');
+      setErrorMsg(validation.error || t('error'));
       return;
     }
 

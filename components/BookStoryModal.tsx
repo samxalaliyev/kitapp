@@ -157,6 +157,29 @@ export function BookStoryModal({ visible, book, onClose }: BookStoryModalProps) 
 
       let fileUri = uri.startsWith('file://') ? uri : 'file://' + uri;
 
+      const shareUrl = SOCIAL_CONFIG.getBookUrl(book?.id);
+
+      // Prefer native share with clickable store/deep-link message when available
+      if (RNShare && typeof RNShare.open === 'function') {
+        try {
+          await RNShare.open({
+            url: fileUri,
+            type: 'image/png',
+            title: book?.title || 'Litera',
+            message: `${book?.title ? `📖 ${book.title} — ` : ''}${t('book_story_read_now')}\n${shareUrl}`,
+          });
+          return;
+        } catch (shareErr: any) {
+          if (
+            shareErr?.message === 'User did not share' ||
+            shareErr?.message?.includes('cancel') ||
+            shareErr?.message?.includes('dismiss')
+          ) {
+            return;
+          }
+        }
+      }
+
       if (await Sharing.isAvailableAsync()) {
         await Sharing.shareAsync(fileUri, {
           mimeType: 'image/png',

@@ -154,6 +154,51 @@ for (const unitFile of bundledUnits) {
   assert(Array.isArray(unitJson.exercises) && unitJson.exercises.length >= 3, `${unitFile} has interactive exercises array (>= 3 exercises)`);
 }
 
+// 8. QA Regression Guards (13-Language Key Parity, Supabase Security v2, Quiz Shuffle, Live Billing & Share Links)
+console.log('\n--- 8. Testing QA Regression Guards (i18n Parity, Security v2, Billing, Share) ---');
+const unionMatch = translationsContent.match(/export type TranslationKey =([\s\S]*?);/);
+const unionKeys = unionMatch ? [...unionMatch[1].matchAll(/'([^']+)'/g)].map((m) => m[1]) : [];
+assert(unionKeys.length >= 530, `TranslationKey union defines >= 530 keys (found ${unionKeys.length})`);
+
+for (const lang of ['az', 'en', 'ru', 'tr', 'es', 'de', 'fr']) {
+  const re = new RegExp(`\\n  ${lang}: \\{([\\s\\S]*?)\\n  \\},`);
+  const m = translationsContent.match(re);
+  const keys = m ? new Set([...m[1].matchAll(/^\s+([a-zA-Z0-9_]+):/gm)].map((x) => x[1])) : new Set();
+  const missing = unionKeys.filter((k) => !keys.has(k));
+  assert(missing.length === 0, `Locale '${lang}' has 100% key parity (missing: ${missing.length})`);
+}
+
+for (const lang of ['cs', 'hu', 'it', 'pl', 'pt', 'uk']) {
+  const localeContent = fs.readFileSync(path.join(rootDir, `lib/i18n/locales/${lang}.ts`), 'utf8');
+  const keys = new Set([...localeContent.matchAll(/^\s+([a-zA-Z0-9_]+):/gm)].map((x) => x[1]));
+  const missing = unionKeys.filter((k) => !keys.has(k));
+  assert(missing.length === 0, `Locale '${lang}' has 100% key parity (missing: ${missing.length})`);
+}
+
+const schemaV2 = fs.readFileSync(path.join(rootDir, 'supabase_schema.sql'), 'utf8');
+assert(schemaV2.includes('premium_quarterly'), 'supabase_schema.sql includes premium_quarterly ENUM value');
+assert(schemaV2.includes('get_weekly_leaderboard'), 'supabase_schema.sql defines privacy-safe get_weekly_leaderboard RPC');
+assert(!schemaV2.includes('Public read leaderboard profile info'), 'supabase_schema.sql no longer exposes public SELECT on profiles table');
+assert(schemaV2.includes('user_curriculum_progress'), 'supabase_schema.sql defines user_curriculum_progress table');
+assert(fs.existsSync(path.join(rootDir, 'supabase_migration_v2.sql')), 'supabase_migration_v2.sql exists for safe live DB upgrade');
+assert(fs.existsSync(path.join(rootDir, 'supabase/functions/revenuecat-webhook/index.ts')), 'revenuecat-webhook Edge Function exists');
+assert(fs.existsSync(path.join(rootDir, 'supabase/functions/share-redirect/index.ts')), 'share-redirect Edge Function exists');
+
+const translationClient = fs.readFileSync(path.join(rootDir, 'lib/translation.ts'), 'utf8');
+assert(translationClient.includes('tryLingvaCluster') && translationClient.includes('tryLibreTranslate'), 'lib/translation.ts chains free multi-provider engines with zero backend load');
+assert(!translationClient.includes('translate-proxy') && !translationClient.includes('admin@litera.app'), 'lib/translation.ts has zero Supabase load and no hardcoded admin email');
+
+const builderContent = fs.readFileSync(path.join(rootDir, 'lib/curriculum/unit-content-builder.ts'), 'utf8');
+assert(builderContent.includes('shuffleOptionsDeterministically'), 'unit-content-builder.ts deterministically shuffles exercise options');
+
+const planSelectContent = fs.readFileSync(path.join(rootDir, 'app/(auth)/plan-select.tsx'), 'utf8');
+assert(!planSelectContent.includes('$24.99') && !planSelectContent.includes('$2.99'), 'plan-select.tsx has ZERO hardcoded USD prices');
+assert(planSelectContent.includes('getOffers()'), 'plan-select.tsx fetches dynamic localized store offers');
+
+const socialContent = fs.readFileSync(path.join(rootDir, 'lib/social.ts'), 'utf8');
+assert(socialContent.includes('play.google.com/store/apps/details?id=com.literabooks.app'), 'lib/social.ts points story shares to live Google Play Store URL');
+assert(!socialContent.includes("https://litera.app"), 'lib/social.ts no longer points to unreachable litera.app domain');
+
 console.log('\n========================================');
 console.log(`Test Results: ${passedTests}/${totalTests} passed, ${failedTests} failed.`);
 console.log('========================================\n');

@@ -252,7 +252,7 @@ export default function SettingsScreen() {
     }
     setSyncing(true);
     try {
-      const res = await syncCloudData(user.id);
+      const res = await syncCloudData(user.id, true);
       if (res.error) {
         Alert.alert(t('sync_success_title'), res.error);
       } else {
@@ -403,14 +403,14 @@ export default function SettingsScreen() {
   }));
 
   const notifTimeOptions: OptionItem<string>[] = [
-    { id: '08:00', label: '08:00 (Səhər / Morning)' },
-    { id: '09:00', label: '09:00 (Səhər / Morning)' },
-    { id: '13:00', label: '13:00 (Günorta / Afternoon)' },
-    { id: '18:00', label: '18:00 (Axşam / Evening)' },
-    { id: '19:00', label: '19:00 (Axşam / Evening)' },
-    { id: '20:00', label: '20:00 (Axşam / Evening)' },
-    { id: '21:00', label: '21:00 (Gecə / Night)' },
-    { id: '22:00', label: '22:00 (Gecə / Night)' },
+    { id: '08:00', label: `08:00 (${t('time_morning')})` },
+    { id: '09:00', label: `09:00 (${t('time_morning')})` },
+    { id: '13:00', label: `13:00 (${t('time_afternoon')})` },
+    { id: '18:00', label: `18:00 (${t('time_evening')})` },
+    { id: '19:00', label: `19:00 (${t('time_evening')})` },
+    { id: '20:00', label: `20:00 (${t('time_evening')})` },
+    { id: '21:00', label: `21:00 (${t('time_night')})` },
+    { id: '22:00', label: `22:00 (${t('time_night')})` },
   ];
 
   return (

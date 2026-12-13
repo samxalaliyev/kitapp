@@ -525,5 +525,17 @@ export const huTranslations: Record<TranslationKey, string> = {
   test_notification_sent_title: 'Teszt Értesítés Elküldve',
   test_notification_sent_desc: 'Az értesítés 2 másodpercen belül megjelenik a képernyőn.',
   notification_permission_denied: 'Az értesítési engedély nincs megadva. Kérjük, engedélyezze a készülék beállításaiban.',
+  plan_quarterly_title: '3 hónapos Litera Pro',
+  plan_quarterly_period: '/ 3 hó',
+  plan_save_badge: '{percent}% KEDVEZMÉNY',
+  start_free_trial_btn: '{days} nap ingyenes próba',
+  cancel_anytime_trust: 'Bármikor lemondható a Google Play-en',
+  time_morning: 'Reggel',
+  time_afternoon: 'Délután',
+  time_evening: 'Este',
+  time_night: 'Éjszaka',
+  leaderboard_first_member: 'Te vagy a liga első tagja!',
+  not_found_title: 'Ez az oldal nem létezik.',
+  not_found_go_home: 'Vissza a főoldalra',
 };
 

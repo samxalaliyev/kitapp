@@ -1,6 +1,8 @@
 import { getUnitProgress, isUnitUnlocked, saveUnitProgress, unlockUnit } from './db';
 import type { LevelId, UserUnitProgress } from '@/types/curriculum';
 import { getHearts, MAX_HEARTS } from '@/lib/vocabulary/game-service';
+import { supabase } from '@/lib/supabase';
+import { syncCurriculumUnitToCloud } from '@/lib/sync/sync-service';
 
 export type AccessDenialReason =
   | 'PREREQUISITE_LOCKED'
@@ -107,6 +109,17 @@ export async function handleLessonCompletion(
     };
     await saveUnitProgress(progress);
 
+    // Non-blocking cloud sync for signed-in users so A0-C1 progress persists across devices
+    supabase.auth
+      .getSession()
+      .then(({ data }) => {
+        const uid = data?.session?.user?.id;
+        if (uid) {
+          syncCurriculumUnitToCloud(uid, progress).catch(() => {});
+        }
+      })
+      .catch(() => {});
+
     // Auto-unlock next unit in sequence
     let targetNextUnitId = nextUnitId;
     if (!targetNextUnitId) {
@@ -116,6 +129,22 @@ export async function handleLessonCompletion(
       // Derive target level from id prefix (e.g. 'a2_unit_01' -> 'A2')
       const targetLevel = (targetNextUnitId.split('_')[0].toUpperCase() as LevelId) || levelId;
       await unlockUnit(targetNextUnitId, targetLevel);
+      supabase.auth
+        .getSession()
+        .then(({ data }) => {
+          const uid = data?.session?.user?.id;
+          if (uid && targetNextUnitId) {
+            syncCurriculumUnitToCloud(uid, {
+              unitId: targetNextUnitId,
+              levelId: targetLevel,
+              status: 'unlocked',
+              score: 0,
+              stars: 0,
+              unlockedAt: Date.now(),
+            }).catch(() => {});
+          }
+        })
+        .catch(() => {});
       return { passed: true, stars, nextUnlockedId: targetNextUnitId };
     }
     return { passed: true, stars };

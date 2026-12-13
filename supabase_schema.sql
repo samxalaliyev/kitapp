@@ -1,11 +1,20 @@
 -- ====================================================================
 -- LITERA ENTERPRISE SUPABASE DATABASE SCHEMA & RLS SECURITY POLICIES
 -- ====================================================================
--- Run this script in the Supabase SQL Editor (https://supabase.com/dashboard)
+-- Fresh setup script for Supabase SQL Editor (https://supabase.com/dashboard).
+-- For upgrading an EXISTING production database safely without data loss,
+-- run `supabase_migration_v2.sql` instead.
 
 -- 1. ENUMS FOR ROLES, SUBSCRIPTION TIERS & STATUS
 CREATE TYPE public.user_role AS ENUM ('free', 'premium', 'admin');
-CREATE TYPE public.subscription_plan AS ENUM ('free', 'premium_monthly', 'premium_yearly');
+CREATE TYPE public.subscription_plan AS ENUM (
+  'free',
+  'premium_monthly',
+  'premium_quarterly',
+  'premium_yearly',
+  'max_monthly',
+  'max_yearly'
+);
 CREATE TYPE public.subscription_status AS ENUM ('active', 'canceled', 'past_due', 'expired');
 
 -- 2. PROFILES TABLE (Linked 1-to-1 with auth.users)
@@ -75,7 +84,22 @@ CREATE TABLE IF NOT EXISTS public.user_vocabulary (
   UNIQUE(user_id, word, language)
 );
 
--- 7. SUBSCRIPTION LOGS (Audit Trail for Webhooks & Payments)
+-- 7. USER CURRICULUM PROGRESS (A0-C1 Lesson Map Sync)
+CREATE TABLE IF NOT EXISTS public.user_curriculum_progress (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  user_id UUID NOT NULL REFERENCES public.profiles(id) ON DELETE CASCADE,
+  unit_id TEXT NOT NULL,
+  level_id TEXT NOT NULL,
+  status TEXT NOT NULL DEFAULT 'locked',
+  score INT NOT NULL DEFAULT 0,
+  stars INT NOT NULL DEFAULT 0,
+  completed_at TIMESTAMPTZ,
+  unlocked_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  UNIQUE(user_id, unit_id)
+);
+
+-- 8. SUBSCRIPTION LOGS (Audit Trail for Webhooks & Payments)
 CREATE TABLE IF NOT EXISTS public.subscription_logs (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
   user_id UUID NOT NULL REFERENCES public.profiles(id) ON DELETE CASCADE,
@@ -86,7 +110,7 @@ CREATE TABLE IF NOT EXISTS public.subscription_logs (
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
--- 8. BOOKS MASTER CATALOG (Standard Ebooks Collection)
+-- 10. BOOKS MASTER CATALOG (Standard Ebooks Collection)
 CREATE TABLE IF NOT EXISTS public.books (
   id TEXT PRIMARY KEY,
   title TEXT NOT NULL,
@@ -112,6 +136,7 @@ ALTER TABLE public.user_daily_usage ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.user_saved_books ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.user_reading_progress ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.user_vocabulary ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.user_curriculum_progress ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.subscription_logs ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.books ENABLE ROW LEVEL SECURITY;
 
@@ -126,33 +151,50 @@ BEGIN
     SELECT 1 FROM public.profiles WHERE id = auth.uid() AND role = 'admin'
   );
 END;
-$$ LANGUAGE plpgsql SECURITY DEFINER;
+$$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = public;
 
--- Profiles Policies
-CREATE POLICY "Public read leaderboard profile info" ON public.profiles FOR SELECT USING (true);
+-- Strict Profiles Policies (Prevents public scraping of user emails / subscription plans)
+CREATE POLICY "Users read own profile" ON public.profiles FOR SELECT USING (auth.uid() = id OR public.is_admin());
 CREATE POLICY "Users can update own profile" ON public.profiles FOR UPDATE USING (auth.uid() = id);
 CREATE POLICY "Users can delete own profile" ON public.profiles FOR DELETE USING (auth.uid() = id);
-CREATE POLICY "Admins full access profiles" ON public.profiles FOR ALL USING (
-  public.is_admin()
-);
+CREATE POLICY "Admins full access profiles" ON public.profiles FOR ALL USING (public.is_admin());
 
--- Daily Usage Policies
+-- Privacy-Safe Weekly Leaderboard RPC (Exposes ONLY display_name, avatar_url, xp, weekly_xp — NEVER email or role)
+CREATE OR REPLACE FUNCTION public.get_weekly_leaderboard(p_limit INT DEFAULT 60)
+RETURNS TABLE (
+  id UUID,
+  display_name TEXT,
+  avatar_url TEXT,
+  xp INT,
+  weekly_xp INT
+)
+LANGUAGE sql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+  SELECT
+    p.id,
+    COALESCE(NULLIF(TRIM(p.display_name), ''), 'Reader') AS display_name,
+    p.avatar_url,
+    p.xp,
+    p.weekly_xp
+  FROM public.profiles p
+  ORDER BY p.weekly_xp DESC, p.xp DESC
+  LIMIT LEAST(GREATEST(p_limit, 1), 100);
+$$;
+
+GRANT EXECUTE ON FUNCTION public.get_weekly_leaderboard(INT) TO anon, authenticated;
+
+-- User Data Policies
 CREATE POLICY "Users access own daily usage" ON public.user_daily_usage FOR ALL USING (auth.uid() = user_id);
-
--- Saved Books Policies
 CREATE POLICY "Users access own saved books" ON public.user_saved_books FOR ALL USING (auth.uid() = user_id);
-
--- Reading Progress Policies
 CREATE POLICY "Users access own reading progress" ON public.user_reading_progress FOR ALL USING (auth.uid() = user_id);
-
--- Vocabulary Policies
 CREATE POLICY "Users access own vocabulary" ON public.user_vocabulary FOR ALL USING (auth.uid() = user_id);
+CREATE POLICY "Users access own curriculum progress" ON public.user_curriculum_progress FOR ALL USING (auth.uid() = user_id);
 
 -- Subscription Logs Policies
 CREATE POLICY "Users read own subscription logs" ON public.subscription_logs FOR SELECT USING (auth.uid() = user_id);
-CREATE POLICY "Admins full access subscription logs" ON public.subscription_logs FOR ALL USING (
-  public.is_admin()
-);
+CREATE POLICY "Admins full access subscription logs" ON public.subscription_logs FOR ALL USING (public.is_admin());
 
 -- ====================================================================
 -- AUTOMATIC USER SIGNUP TRIGGER
@@ -174,14 +216,14 @@ BEGIN
       display_name = COALESCE(EXCLUDED.display_name, public.profiles.display_name);
   RETURN NEW;
 END;
-$$ LANGUAGE plpgsql SECURITY DEFINER;
+$$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = public;
 
 DROP TRIGGER IF EXISTS on_auth_user_created ON auth.users;
 CREATE TRIGGER on_auth_user_created
   AFTER INSERT ON auth.users
   FOR EACH ROW EXECUTE FUNCTION public.handle_new_user();
 
--- Automatic updated_at trigger for profiles
+-- Automatic updated_at trigger
 CREATE OR REPLACE FUNCTION public.set_updated_at()
 RETURNS TRIGGER AS $$
 BEGIN
@@ -192,18 +234,16 @@ $$ LANGUAGE plpgsql;
 
 CREATE TRIGGER set_profiles_updated_at BEFORE UPDATE ON public.profiles FOR EACH ROW EXECUTE FUNCTION public.set_updated_at();
 CREATE TRIGGER set_usage_updated_at BEFORE UPDATE ON public.user_daily_usage FOR EACH ROW EXECUTE FUNCTION public.set_updated_at();
+CREATE TRIGGER set_curriculum_updated_at BEFORE UPDATE ON public.user_curriculum_progress FOR EACH ROW EXECUTE FUNCTION public.set_updated_at();
 
 -- ====================================================================
 -- PRIVILEGE ESCALATION PROTECTION TRIGGER (SEC-01)
--- Prevents authenticated client users from updating their own role,
--- subscription_plan, or subscription_status directly via REST API.
--- Only service_role (webhooks/backend) can modify these columns.
+-- Only service_role (webhooks/backend) can modify role or subscription columns.
 -- ====================================================================
 
 CREATE OR REPLACE FUNCTION public.prevent_profile_privilege_escalation()
 RETURNS TRIGGER AS $$
 BEGIN
-  -- If not service_role, block normal users from modifying role or subscription columns
   IF (auth.role() <> 'service_role') THEN
     IF NEW.role IS DISTINCT FROM OLD.role THEN
       RAISE EXCEPTION 'Security violation: Users are not permitted to change their own role.';
@@ -220,7 +260,7 @@ BEGIN
   END IF;
   RETURN NEW;
 END;
-$$ LANGUAGE plpgsql SECURITY DEFINER;
+$$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = public;
 
 DROP TRIGGER IF EXISTS trg_prevent_profile_privilege_escalation ON public.profiles;
 CREATE TRIGGER trg_prevent_profile_privilege_escalation
@@ -229,16 +269,7 @@ CREATE TRIGGER trg_prevent_profile_privilege_escalation
   EXECUTE FUNCTION public.prevent_profile_privilege_escalation();
 
 -- ====================================================================
--- 9. USER ACCOUNT DELETION RPC (Google Play Policy Compliance)
--- Allows an authenticated user to permanently delete their account
--- from auth.users and all linked profile data.
--- Hardened with explicit search_path and error handling.
--- ====================================================================
--- 9. USER ACCOUNT DELETION RPC (Google Play Policy & Security Compliant)
--- Allows an authenticated user to permanently delete their account
--- from auth.users and all linked profile/vocabulary data.
--- Supports both client self-deletion (no params) and admin/SQL Editor
--- deletion (with target_user_id param).
+-- USER ACCOUNT DELETION RPC (Google Play Policy Compliance)
 -- ====================================================================
 
 CREATE OR REPLACE FUNCTION public.delete_user_account(target_user_id UUID DEFAULT NULL)
@@ -253,10 +284,7 @@ DECLARE
 BEGIN
   v_caller_role := auth.role();
 
-  -- 1. Determine target user ID securely
   IF target_user_id IS NOT NULL THEN
-    -- If an explicit target user ID is provided:
-    -- Standard authenticated users can ONLY delete themselves.
     IF v_caller_role = 'authenticated' AND target_user_id <> auth.uid() AND NOT public.is_admin() THEN
       RETURN jsonb_build_object(
         'success', false,
@@ -265,27 +293,23 @@ BEGIN
     END IF;
     v_target_id := target_user_id;
   ELSE
-    -- Default invocation from mobile client without parameters
     v_target_id := auth.uid();
   END IF;
 
-  -- 2. Validate that we have a valid target ID
   IF v_target_id IS NULL THEN
     RETURN jsonb_build_object(
       'success', false,
-      'error', 'No active user session and no target user ID specified. If testing in SQL Editor, call delete_user_account(''USER_UUID'').'
+      'error', 'No active user session and no target user ID specified.'
     );
   END IF;
 
-  -- 3. Delete application data explicitly to avoid FK lock conflicts
   DELETE FROM public.user_vocabulary WHERE user_id = v_target_id;
   DELETE FROM public.user_saved_books WHERE user_id = v_target_id;
   DELETE FROM public.user_reading_progress WHERE user_id = v_target_id;
+  DELETE FROM public.user_curriculum_progress WHERE user_id = v_target_id;
   DELETE FROM public.user_daily_usage WHERE user_id = v_target_id;
   DELETE FROM public.subscription_logs WHERE user_id = v_target_id;
   DELETE FROM public.profiles WHERE id = v_target_id;
-
-  -- 4. Delete the authentication account (cascades to auth.identities, auth.sessions, auth.mfa_factors)
   DELETE FROM auth.users WHERE id = v_target_id;
 
   RETURN jsonb_build_object(
@@ -303,12 +327,7 @@ EXCEPTION
 END;
 $$;
 
--- Security Hardening: Revoke public/anon, grant only to authenticated and service_role
 REVOKE EXECUTE ON FUNCTION public.delete_user_account(UUID) FROM public;
 REVOKE EXECUTE ON FUNCTION public.delete_user_account(UUID) FROM anon;
 GRANT EXECUTE ON FUNCTION public.delete_user_account(UUID) TO authenticated;
 GRANT EXECUTE ON FUNCTION public.delete_user_account(UUID) TO service_role;
-
-
-
-

@@ -91,20 +91,20 @@ async function runPrepare(
 
   let book = apiBook;
   if (!book.epubUrl) {
-    report('downloading', 0, 1, 'Kitab məlumatı çəkilir...');
+    report('downloading', 0, 1, 'Loading book details...');
     const fromApi = await fetchBookById(book.id);
     if (!fromApi) {
-      throw new Error('Kitab kataloqda tapılmadı');
+      throw new Error('Book not found in catalog');
     }
     book = fromApi;
   }
 
   if (!book.epubUrl) {
-    throw new Error('Bu kitab üçün EPUB linki mövcud deyil');
+    throw new Error('EPUB link unavailable for this book');
   }
 
   if (await isBookReady(book.id)) {
-    report('saving', 1, 1, 'Kitab artıq hazırdır');
+    report('saving', 1, 1, 'Book ready');
     return;
   }
 
@@ -114,10 +114,10 @@ async function runPrepare(
     isDownloaded: false,
   });
 
-  report('downloading', 0, 1, 'EPUB endirilir...');
+  report('downloading', 0, 1, 'Downloading EPUB...');
 
   if (!documentDirectory) {
-    throw new Error('Fayl sisteminə giriş mümkün olmadı.');
+    throw new Error('Unable to access device storage.');
   }
 
   const safeFilename = `${book.id}_${book.title.replace(/[^a-z0-9]/gi, '_').toLowerCase()}.epub`;
@@ -160,16 +160,16 @@ async function runPrepare(
       }
       lastErrorMsg = `Status: ${downloadResult.status}`;
     } catch (e: any) {
-      lastErrorMsg = e?.message || 'Şəbəkə xətası';
+      lastErrorMsg = e?.message || 'Network error';
     }
   }
 
   if (!downloadSuccess) {
     await deleteAsync(localUri, { idempotent: true }).catch(() => {});
-    throw new Error(`EPUB faylı yüklənmədi (${lastErrorMsg}). İnternet bağlantınızı yoxlayın.`);
+    throw new Error(`Could not download EPUB (${lastErrorMsg}). Please check your internet connection.`);
   }
 
-  report('saving', 1, 1, 'Yerli yaddaşa yazılır...');
+  report('saving', 1, 1, 'Saving locally...');
 
   await upsertBook({
     id: book.id,
@@ -180,5 +180,5 @@ async function runPrepare(
 
   await markBookDownloaded(book.id, localUri);
 
-  report('saving', 1, 1, 'Kitab oxumaq üçün hazırdır');
+  report('saving', 1, 1, 'Ready to read');
 }

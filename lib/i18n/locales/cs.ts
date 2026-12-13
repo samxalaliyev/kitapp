@@ -525,5 +525,17 @@ export const csTranslations: Record<TranslationKey, string> = {
   test_notification_sent_title: 'Zkušební Oznámení Odesláno',
   test_notification_sent_desc: 'Oznámení se zobrazí na obrazovce během 2 sekund.',
   notification_permission_denied: 'Oprávnění k oznámením nebylo uděleno. Povolte jej v nastavení zařízení.',
+  plan_quarterly_title: 'Litera Pro na 3 měsíce',
+  plan_quarterly_period: '/ 3 měsíce',
+  plan_save_badge: 'SLEVA {percent}%',
+  start_free_trial_btn: 'Vyzkoušet {days} dní zdarma',
+  cancel_anytime_trust: 'Zrušte kdykoli jedním kliknutím na Google Play',
+  time_morning: 'Ráno',
+  time_afternoon: 'Odpoledne',
+  time_evening: 'Večer',
+  time_night: 'Noc',
+  leaderboard_first_member: 'Jste prvním členem této ligy!',
+  not_found_title: 'Tato obrazovka neexistuje.',
+  not_found_go_home: 'Zpět na úvod',
 };
 

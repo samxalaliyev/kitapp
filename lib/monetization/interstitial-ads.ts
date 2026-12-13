@@ -1,5 +1,7 @@
 import { Alert, Platform } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { getUILanguage } from '@/lib/i18n/settings';
+import { getUITranslation } from '@/lib/i18n/translations';
 import { InterstitialAd, AdEventType, TestIds } from 'react-native-google-mobile-ads';
 
 import { isPremiumMember, type SubscriptionPlan, type UserRole } from '@/lib/permissions/rbac';
@@ -128,13 +130,14 @@ export function getPageTurnStats(): { count: number; threshold: number } {
 }
 
 function showDefaultInterstitialAdModal() {
-  Alert.alert(
-    '📖 Mütaliə Fasiləsi',
-    'Gözlərinizi qısa müddət dincəldin və növbəti fəslə davam edin.\n\nLitera ilə mütaliəniz uğurlu olsun!',
-    [
-      { text: 'Davam et', style: 'default' },
-    ],
-  );
+  getUILanguage()
+    .then((lang) => {
+      const title = `📖 ${getUITranslation(lang, 'continue_reading')}`;
+      const body = getUITranslation(lang, 'premium_sub');
+      const btn = getUITranslation(lang, 'continue_btn');
+      Alert.alert(title, body, [{ text: btn, style: 'default' }]);
+    })
+    .catch(() => {});
 }
 
 /**

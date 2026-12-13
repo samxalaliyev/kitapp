@@ -1,4 +1,6 @@
 import { Alert, Platform } from 'react-native';
+import { getUILanguage } from '@/lib/i18n/settings';
+import { getUITranslation } from '@/lib/i18n/translations';
 import {
   RewardedAd,
   RewardedInterstitialAd,
@@ -177,6 +179,28 @@ export function watchRewardedAd({ type, onSuccess, onFallback }: WatchAdOptions)
       ? 3
       : 1;
 
+  const showRewardSuccessAlert = (rewardType: RewardType) => {
+    getUILanguage()
+      .then((lang) => {
+        const title =
+          rewardType === 'refill_hearts'
+            ? getUITranslation(lang, 'rewarded_hearts_claim')
+            : rewardType === 'energy_reward'
+            ? getUITranslation(lang, 'rewarded_ad_claim_btn')
+            : '🎉 Litera';
+        const msg =
+          rewardType === 'energy_reward'
+            ? '+30 ⚡'
+            : rewardType === 'refill_hearts'
+            ? '+3 ❤️'
+            : rewardType === 'bonus_translations'
+            ? '+10'
+            : '+1';
+        Alert.alert(title, msg);
+      })
+      .catch(() => {});
+  };
+
   if (isNativeAdMobAvailable() && isRewardedLoaded && rewardedInstance) {
     let earned = false;
 
@@ -185,15 +209,7 @@ export function watchRewardedAd({ type, onSuccess, onFallback }: WatchAdOptions)
       () => {
         earned = true;
         onSuccess(bonusAmount);
-        if (type === 'energy_reward') {
-          Alert.alert('🎉 Təbriklər!', '+30 ⚡ Enerji balansınıza əlavə olundu!');
-        } else if (type === 'refill_hearts') {
-          Alert.alert('🎉 Təbriklər!', '+3 Can balansınıza əlavə olundu! ❤️');
-        } else if (type === 'bonus_translations') {
-          Alert.alert('🎉 Təbriklər!', '+10 əlavə tərcümə balansı hesabınıza əlavə olundu!');
-        } else {
-          Alert.alert('🎉 Təbriklər!', '+1 əlavə yükləmə balansı qazanıldı!');
-        }
+        showRewardSuccessAlert(type);
       },
     );
 
@@ -221,37 +237,32 @@ export function watchRewardedAd({ type, onSuccess, onFallback }: WatchAdOptions)
     return;
   }
 
-  // Fallback simulator dialog if offline or ad not loaded
-  const titles: Record<RewardType, string> = {
-    energy_reward: '⚡ Video İzlə -> +30 Enerji Qazan',
-    refill_hearts: '❤️ Video İzlə -> +3 Can Qazan',
-    bonus_translations: '🎥 Video İzlə -> +10 Əlavə Tərcümə Qazan',
-    bonus_download: '🎥 Video İzlə -> +1 Əlavə Oflayn Kitab Yüklə',
-    unlock_theme: '🎥 Video İzlə -> Xüsusi Mövzunu 24 Saatlıq Aç',
-    translate_sentence: '🎥 Video İzlə -> Cümləni Tərcümə Et',
-  };
+  // Localized fallback dialog if offline or ad not loaded
+  getUILanguage()
+    .then((lang) => {
+      const title =
+        type === 'refill_hearts'
+          ? getUITranslation(lang, 'watch_ad_hearts_btn')
+          : getUITranslation(lang, 'watch_ad_energy_refill');
+      const desc =
+        type === 'refill_hearts'
+          ? getUITranslation(lang, 'rewarded_hearts_title')
+          : getUITranslation(lang, 'rewarded_ad_sub');
+      const cancelLabel = getUITranslation(lang, 'cancel_btn');
+      const claimLabel = getUITranslation(lang, 'continue_btn');
 
-  const messages: Record<RewardType, string> = {
-    energy_reward: '30 saniyəlik reklama baxaraq +30 ⚡ Enerji balansı qazanacaq və oxumağa davam edəcəksiniz.',
-    refill_hearts: '20-30 saniyəlik reklama baxaraq dərhal +3 Can ❤️ qazanacaq və oyununuza davam edəcəksiniz.',
-    bonus_translations: 'Qısa reklama baxaraq bu gün üçün +10 əlavə tərcümə balansı qazanacaqsınız.',
-    bonus_download: 'Qısa reklama baxaraq cihazınıza +1 əlavə oflayn kitab endirmə hüququ qazanacaqsınız.',
-    unlock_theme: 'Qısa reklama baxaraq xüsusi OLED görünüş mövzusunu 24 saatlıq pulsuz istifadə edin.',
-    translate_sentence: 'Qısa reklama baxaraq bu cümlənin tam tərcüməsini dərhal əldə edin.',
-  };
-
-  Alert.alert(titles[type], messages[type], [
-    { text: 'Ləğv et', style: 'cancel' },
-    {
-      text: '▶️ İzlə və Qazan',
-      onPress: () => {
-        onSuccess(bonusAmount);
-        if (type === 'energy_reward') {
-          Alert.alert('🎉 Təbriklər!', '+30 ⚡ Enerji balansınıza əlavə olundu!');
-        } else if (type === 'refill_hearts') {
-          Alert.alert('🎉 Təbriklər!', '+3 Can balansınıza əlavə olundu! ❤️');
-        }
-      },
-    },
-  ]);
+      Alert.alert(title, desc, [
+        { text: cancelLabel, style: 'cancel' },
+        {
+          text: claimLabel,
+          onPress: () => {
+            onSuccess(bonusAmount);
+            showRewardSuccessAlert(type);
+          },
+        },
+      ]);
+    })
+    .catch(() => {
+      onSuccess(bonusAmount);
+    });
 }

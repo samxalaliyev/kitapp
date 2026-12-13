@@ -2427,6 +2427,27 @@ const LEVEL_SCENARIO_POOLS: Record<LevelId, TopicBlueprint[]> = {
  * - ZERO English-to-English word-scramble logical errors
  * - Full 13-language localization compatibility
  */
+/**
+ * Deterministically shuffles multiple-choice options per exercise ID so the correct answer
+ * is evenly distributed across positions 0, 1, and 2 instead of always being Option 1.
+ */
+function shuffleOptionsDeterministically<T>(items: T[], seedKey: string): T[] {
+  const arr = [...items];
+  let hash = 2166136261;
+  for (let i = 0; i < seedKey.length; i++) {
+    hash ^= seedKey.charCodeAt(i);
+    hash = Math.imul(hash, 16777619);
+  }
+  for (let i = arr.length - 1; i > 0; i--) {
+    hash = Math.imul(hash ^ (hash >>> 15), 2246822507);
+    const j = Math.abs(hash) % (i + 1);
+    const tmp = arr[i];
+    arr[i] = arr[j];
+    arr[j] = tmp;
+  }
+  return arr;
+}
+
 export function buildDynamicUnitContent(
   nodeId: string,
   levelId: LevelId,
@@ -2509,11 +2530,14 @@ export function buildDynamicUnitContent(
         blueprint.blankTask.sentenceWithBlank,
         blueprint.blankTask.sentenceWithBlank
       ),
-      options: [
-        { id: 'o1', text: blueprint.blankTask.options[0], isCorrect: true },
-        { id: 'o2', text: blueprint.blankTask.options[1], isCorrect: false },
-        { id: 'o3', text: blueprint.blankTask.options[2], isCorrect: false },
-      ],
+      options: shuffleOptionsDeterministically(
+        [
+          { id: 'o1', text: blueprint.blankTask.options[0], isCorrect: true },
+          { id: 'o2', text: blueprint.blankTask.options[1], isCorrect: false },
+          { id: 'o3', text: blueprint.blankTask.options[2], isCorrect: false },
+        ],
+        `${nodeId}_ex2_blank`,
+      ),
       xpReward: 10,
     },
     {
@@ -2537,11 +2561,14 @@ export function buildDynamicUnitContent(
         }
       ),
       audioPrompt: blueprint.listenTask.audioPrompt,
-      options: [
-        { id: 'l1', text: blueprint.listenTask.options[0], isCorrect: true },
-        { id: 'l2', text: blueprint.listenTask.options[1], isCorrect: false },
-        { id: 'l3', text: blueprint.listenTask.options[2], isCorrect: false },
-      ],
+      options: shuffleOptionsDeterministically(
+        [
+          { id: 'l1', text: blueprint.listenTask.options[0], isCorrect: true },
+          { id: 'l2', text: blueprint.listenTask.options[1], isCorrect: false },
+          { id: 'l3', text: blueprint.listenTask.options[2], isCorrect: false },
+        ],
+        `${nodeId}_ex3_listen`,
+      ),
       xpReward: 10,
     },
   ];

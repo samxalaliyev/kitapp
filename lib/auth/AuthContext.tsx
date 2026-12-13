@@ -25,7 +25,7 @@ import {
 } from '@/lib/permissions/rbac';
 import { isSupabaseConfigured, supabase } from '@/lib/supabase';
 import { watchRewardedAd } from '@/lib/monetization/rewarded-ads';
-import { purchasesService } from '@/lib/monetization/purchases';
+import { purchasesService, type StorePlanOffer } from '@/lib/monetization/purchases';
 import { purgeUserLocalCache, syncCloudData } from '@/lib/sync/sync-service';
 import { markLanguageOnboarded } from '@/lib/i18n/settings';
 import { crashReporter } from '@/lib/crash-reporter';
@@ -85,7 +85,7 @@ interface AuthContextValue {
   signInWithOAuth: (provider: 'google' | 'apple') => Promise<{ error?: string }>;
   deleteAccount: () => Promise<void>;
   logout: () => Promise<void>;
-  upgradeSubscription: (plan: SubscriptionPlan) => Promise<void>;
+  upgradeSubscription: (plan: SubscriptionPlan, offer?: StorePlanOffer) => Promise<{ success: boolean; userCancelled?: boolean }>;
   restorePurchases: () => Promise<{ success: boolean; hasActiveSubscription: boolean; errorMessage?: string }>;
   consumeTranslation: () => boolean; // Returns true if allowed, false if limit reached
   watchAdForWords: () => void;
@@ -134,7 +134,7 @@ const AuthContext = createContext<AuthContextValue>({
   signInWithOAuth: async () => ({}),
   deleteAccount: async () => {},
   logout: async () => {},
-  upgradeSubscription: async () => {},
+  upgradeSubscription: async () => ({ success: false }),
   restorePurchases: async () => ({ success: false, hasActiveSubscription: false }),
   consumeTranslation: () => true,
   watchAdForWords: () => {},
@@ -315,10 +315,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
         const currentEmail = (data?.email || fallbackEmail || currentUser?.email || '').toLowerCase();
         const isSystemAdmin =
-          currentEmail === 'admin@litera.app' ||
           data?.role === 'admin' ||
-          (currentUser?.app_metadata as any)?.role === 'admin' ||
-          (currentUser?.user_metadata as any)?.role === 'admin';
+          (currentUser?.app_metadata as any)?.role === 'admin';
 
         // Extract cloud account name (strictly from backend profiles, auth user_metadata, or email username)
         const rawResolved =
@@ -419,18 +417,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     [user, flushXpSync],
   );
 
-  const isEmailAdmin = user?.email?.toLowerCase() === 'admin@litera.app';
   const isUserAdmin =
-    isEmailAdmin ||
-    profile?.role === 'admin' ||
-    (user?.app_metadata as any)?.role === 'admin' ||
-    (user?.user_metadata as any)?.role === 'admin';
+    Boolean(user) &&
+    (profile?.role === 'admin' ||
+      (user?.app_metadata as any)?.role === 'admin');
 
-  // Security: Guests (user === null) are NEVER admin and NEVER premium. Permissions are strictly server-bound.
-  const role: UserRole = user ? (isUserAdmin ? 'admin' : (profile?.role ?? 'free')) : 'free';
-  const subscriptionPlan: SubscriptionPlan = user ? (isUserAdmin ? 'premium_yearly' : (profile?.subscriptionPlan ?? 'free')) : 'free';
-  const isPremium = user ? isPremiumMember(role, subscriptionPlan) : false;
-  const isAdmin = user ? isAdminUser(role) : false;
+  // Admin requires authenticated server role; Premium supports both signed-in accounts and guest Google Play / App Store purchases
+  const role: UserRole = isUserAdmin ? 'admin' : (profile?.role === 'premium' ? 'premium' : 'free');
+  const subscriptionPlan: SubscriptionPlan = isUserAdmin ? 'premium_yearly' : (profile?.subscriptionPlan ?? 'free');
+  const isPremium = isPremiumMember(role, subscriptionPlan);
+  const isAdmin = isAdminUser(role);
   const limits = useMemo(
     () => getFeatureLimits(role, subscriptionPlan, bonusTranslationsToday, 0),
     [role, subscriptionPlan, bonusTranslationsToday],
@@ -607,7 +603,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
 
     if (error) {
-      return { error: error.message || 'Təsdiq kodu yalnışdır və ya vaxtı bitib.' };
+      return { error: error.message || 'Invalid or expired verification code.' };
     }
 
     if (data?.user && data?.session) {
@@ -647,7 +643,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const signInWithOAuth = useCallback(async (provider: 'google' | 'apple') => {
     if (!isSupabaseConfigured) {
-      return { error: 'Supabase serveri konfiqurasiya edilməyib.' };
+      return { error: 'Authentication service is not configured.' };
     }
 
     try {
@@ -668,10 +664,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           rawErr.toLowerCase().includes('unsupported provider')
         ) {
           return {
-            error: `${provider === 'google' ? 'Google' : 'Apple'} ilə giriş Supabase panelində aktivləşdirilməyib. Zəhmət olmasa e-poçt və şifrə ilə qeydiyyatdan keçin və ya daxil olun.`,
+            error: `${provider === 'google' ? 'Google' : 'Apple'} sign-in is currently unavailable. Please sign in with email and password.`,
           };
         }
-        return { error: rawErr || 'OAuth giriş linki alına bilmədi.' };
+        return { error: rawErr || 'Could not start sign-in session.' };
       }
 
       const res = await WebBrowser.openAuthSessionAsync(data.url, redirectUrl);
@@ -722,16 +718,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
             return { error: sessionErr.message };
           }
         }
-        return { error: 'Autentifikasiya məlumatları alına bilmədi.' };
+        return { error: 'Could not retrieve authentication credentials.' };
       }
 
       if (res.type === 'cancel' || res.type === 'dismiss') {
         return { error: 'cancelled' };
       }
 
-      return { error: 'Giriş tamamlanmadı.' };
+      return { error: 'Sign-in was not completed.' };
     } catch (err: any) {
-      return { error: err?.message || 'Sosial giriş zamanı xəta baş verdi.' };
+      return { error: err?.message || 'Social sign-in failed.' };
     }
   }, [fetchProfile]);
 
@@ -784,50 +780,87 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     await AsyncStorage.removeItem(STORAGE_KEYS.PROFILE);
   }, [user]);
 
+  const applySubscriptionLocally = useCallback(
+    async (plan: SubscriptionPlan) => {
+      if (isAdmin) return;
+      const nextRole: UserRole = plan === 'free' ? 'free' : 'premium';
+      setProfile((prev) => {
+        const updated = prev
+          ? { ...prev, role: nextRole, subscriptionPlan: plan, subscriptionStatus: 'active' as const }
+          : {
+              id: user?.id || 'guest',
+              email: user?.email || '',
+              displayName: displayName || '',
+              role: nextRole,
+              subscriptionPlan: plan,
+              subscriptionStatus: 'active' as const,
+              createdAt: new Date().toISOString(),
+            };
+        AsyncStorage.setItem(STORAGE_KEYS.PROFILE, JSON.stringify(updated)).catch(() => {});
+        return updated;
+      });
+    },
+    [isAdmin, user?.id, user?.email, displayName],
+  );
+
   useEffect(() => {
-    purchasesService.init(user?.id).catch(() => {});
+    let active = true;
+    purchasesService
+      .init(user?.id)
+      .then(async () => {
+        if (!active || !purchasesService.isLiveBillingReady()) return;
+        const status = await purchasesService.checkStatus();
+        if (!active || isAdmin) return;
+        if (status.isPremium) {
+          applySubscriptionLocally(status.plan);
+        } else if (!user) {
+          // Anti-crack & expired-trial guard for guest sessions:
+          // Never trust local AsyncStorage alone if Google Play / RevenueCat reports no active receipt
+          applySubscriptionLocally('free');
+        }
+      })
+      .catch(() => {});
+
+    const unsubscribe = purchasesService.onEntitlementChange((status) => {
+      if (!active || isAdmin) return;
+      if (status.isPremium) {
+        applySubscriptionLocally(status.plan);
+      } else if (!user) {
+        applySubscriptionLocally('free');
+      }
+    });
+
     crashReporter.setUser(user ? { id: user.id, email: user.email } : null);
-  }, [user?.id, user?.email]);
+    return () => {
+      active = false;
+      unsubscribe();
+    };
+  }, [user?.id, user?.email, isAdmin, applySubscriptionLocally]);
 
-  const upgradeSubscription = useCallback(async (plan: SubscriptionPlan) => {
-    if (plan !== 'free') {
-      const purchaseResult = await purchasesService.purchase(plan);
-      if (purchaseResult.userCancelled) {
-        return;
+  const upgradeSubscription = useCallback(
+    async (plan: SubscriptionPlan, offer?: StorePlanOffer): Promise<{ success: boolean; userCancelled?: boolean }> => {
+      if (plan !== 'free') {
+        const purchaseResult = await purchasesService.purchase(plan, offer);
+        if (purchaseResult.userCancelled) {
+          return { success: false, userCancelled: true };
+        }
+        if (!purchaseResult.success) {
+          throw new Error(purchaseResult.errorMessage || 'Purchase failed');
+        }
+        await applySubscriptionLocally(purchaseResult.plan || plan);
+        return { success: true };
       }
-      if (!purchaseResult.success) {
-        throw new Error(purchaseResult.errorMessage || 'Purchase failed');
-      }
-    }
 
-    // Admin role cannot be downgraded or altered by subscription flows
-    if (isAdmin) return;
-
-    const nextRole: UserRole = plan === 'free' ? 'free' : 'premium';
-    if (isSupabaseConfigured && user) {
-      try {
-        await supabase
-          .from('profiles')
-          .update({
-            role: nextRole,
-            subscription_plan: plan,
-            subscription_status: 'active',
-          })
-          .eq('id', user.id);
-
-        await fetchProfile(user.id, user.email, user);
-      } catch {
-        setProfile((prev) => (prev ? { ...prev, role: nextRole, subscriptionPlan: plan } : null));
-      }
-    } else {
-      setProfile((prev) => (prev ? { ...prev, role: nextRole, subscriptionPlan: plan } : null));
-    }
-  }, [user, fetchProfile]);
+      await applySubscriptionLocally('free');
+      return { success: true };
+    },
+    [applySubscriptionLocally],
+  );
 
   const restorePurchases = useCallback(async () => {
     const res = await purchasesService.restore();
     if (res.success && res.hasActiveSubscription && res.activePlan) {
-      await upgradeSubscription(res.activePlan);
+      await applySubscriptionLocally(res.activePlan);
       return { success: true, hasActiveSubscription: true };
     }
     return {
@@ -835,7 +868,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       hasActiveSubscription: res.hasActiveSubscription,
       errorMessage: res.errorMessage,
     };
-  }, [upgradeSubscription]);
+  }, [applySubscriptionLocally]);
 
   const consumeTranslation = useCallback((): boolean => {
     if (limits.dailyTranslationLimit === 'unlimited') {

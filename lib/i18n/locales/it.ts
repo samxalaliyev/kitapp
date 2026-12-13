@@ -525,5 +525,17 @@ export const itTranslations: Record<TranslationKey, string> = {
   test_notification_sent_title: 'Notifica di Prova Inviata',
   test_notification_sent_desc: 'La notifica apparirà sullo schermo tra 2 secondi.',
   notification_permission_denied: 'Permesso per le notifiche non concesso. Abilitalo nelle impostazioni del dispositivo.',
+  plan_quarterly_title: 'Litera Pro 3 Mesi',
+  plan_quarterly_period: '/ 3 mesi',
+  plan_save_badge: 'RISPARMIA {percent}%',
+  start_free_trial_btn: 'Prova gratis per {days} giorni',
+  cancel_anytime_trust: 'Annulla quando vuoi su Google Play',
+  time_morning: 'Mattina',
+  time_afternoon: 'Pomeriggio',
+  time_evening: 'Sera',
+  time_night: 'Notte',
+  leaderboard_first_member: 'Sei il primo membro di questa lega!',
+  not_found_title: 'Questa schermata non esiste.',
+  not_found_go_home: 'Torna alla home',
 };
 

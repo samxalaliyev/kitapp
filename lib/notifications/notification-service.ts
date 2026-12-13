@@ -112,6 +112,132 @@ const NOTIFICATION_MESSAGES: Record<string, {
       { title: '🦉 Мы скучаем!', body: 'Твоя книжная полка ждет тебя. Возвращайся к чтению!' },
     ],
   },
+  es: {
+    daily: [
+      { title: '📖 ¡Hora de leer!', body: 'Un momento de inspiración con la literatura clásica. Continúa donde lo dejaste.' },
+    ],
+    streak: [
+      { title: '🔥 ¡Protege tu racha!', body: 'Tu racha está a punto de perderse. Lee solo 3 minutos hoy.' },
+    ],
+    vocab: [
+      { title: '🧠 Repasa tu vocabulario', body: 'Tus palabras guardadas están listas. ¡2 minutos de práctica rápida!' },
+    ],
+    inactivity: [
+      { title: '🦉 ¡Te extrañamos!', body: 'Tu biblioteca te espera. Vuelve a tu libro hoy.' },
+    ],
+  },
+  de: {
+    daily: [
+      { title: '📖 Zeit zum Lesen!', body: 'Gönn dir eine kurze Pause mit Weltliteratur. Lies weiter, wo du aufgehört hast.' },
+    ],
+    streak: [
+      { title: '🔥 Rette deine Serie!', body: 'Deine Leseserie endet bald! Lies heute nur 3 Minuten.' },
+    ],
+    vocab: [
+      { title: '🧠 Vokabeln festigen', body: 'Deine gespeicherten Wörter warten auf eine kurze Wiederholung.' },
+    ],
+    inactivity: [
+      { title: '🦉 Wir vermissen dich!', body: 'Dein Bücherregal wartet auf dich. Schau kurz wieder rein!' },
+    ],
+  },
+  fr: {
+    daily: [
+      { title: '📖 L’heure de lire !', body: 'Offrez-vous une pause lecture avec un grand classique.' },
+    ],
+    streak: [
+      { title: '🔥 Protégez votre série !', body: 'Votre série va expirer ! Lisez 3 minutes aujourd’hui.' },
+    ],
+    vocab: [
+      { title: '🧠 Révisez votre vocabulaire', body: 'Vos mots enregistrés sont prêts pour 2 minutes de révision.' },
+    ],
+    inactivity: [
+      { title: '🦉 Vous nous manquez !', body: 'Votre bibliothèque vous attend. Reprenez votre lecture !' },
+    ],
+  },
+  it: {
+    daily: [
+      { title: '📖 È ora di leggere!', body: 'Un momento di relax con la grande letteratura. Riprendi da dove avevi lasciato.' },
+    ],
+    streak: [
+      { title: '🔥 Salva la tua serie!', body: 'La tua serie sta per scadere! Leggi solo 3 minuti oggi.' },
+    ],
+    vocab: [
+      { title: '🧠 Ripassa i vocaboli', body: 'Le tue parole salvate sono pronte per 2 minuti di flashcard!' },
+    ],
+    inactivity: [
+      { title: '🦉 Ci manchi!', body: 'La tua libreria ti aspetta. Torna al tuo libro!' },
+    ],
+  },
+  pt: {
+    daily: [
+      { title: '📖 Hora da leitura!', body: 'Um momento tranquilo com clássicos da literatura. Continue de onde parou.' },
+    ],
+    streak: [
+      { title: '🔥 Proteja sua ofensiva!', body: 'Sua sequência está prestes a zerar! Leia apenas 3 minutos hoje.' },
+    ],
+    vocab: [
+      { title: '🧠 Revise seu vocabulário', body: 'Suas palavras salvas estão prontas para 2 minutos de prática!' },
+    ],
+    inactivity: [
+      { title: '🦉 Sentimos sua falta!', body: 'Sua estante está esperando por você. Volte a ler!' },
+    ],
+  },
+  pl: {
+    daily: [
+      { title: '📖 Czas na czytanie!', body: 'Chwila z klasyką literatury. Kontynuuj od miejsca, w którym skończyłeś.' },
+    ],
+    streak: [
+      { title: '🔥 Uratuj swoją passę!', body: 'Twoja passa zaraz wygaśnie! Poczytaj chociaż 3 minuty.' },
+    ],
+    vocab: [
+      { title: '🧠 Powtórz słówka', body: 'Zapisane słowa czekają na 2-minutową powtórkę z fiszkami!' },
+    ],
+    inactivity: [
+      { title: '🦉 Tęsknimy za Tobą!', body: 'Twoja biblioteczka czeka. Wróć do czytania!' },
+    ],
+  },
+  cs: {
+    daily: [
+      { title: '📖 Čas na čtení!', body: 'Dopřejte si chvilku s klasikou. Pokračujte tam, kde jste skončili.' },
+    ],
+    streak: [
+      { title: '🔥 Zachraňte svou sérii!', body: 'Vaše série brzy skončí! Stačí 3 minuty čtení.' },
+    ],
+    vocab: [
+      { title: '🧠 Zopakujte si slovíčka', body: 'Uložená slovíčka jsou připravena na rychlé opakování!' },
+    ],
+    inactivity: [
+      { title: '🦉 Chybíte nám!', body: 'Vaše knihovna na vás čeká. Vraťte se ke své knize!' },
+    ],
+  },
+  hu: {
+    daily: [
+      { title: '📖 Olvasási idő!', body: 'Egy békés pillanat a világirodalommal. Folytasd, ahol abbahagytad.' },
+    ],
+    streak: [
+      { title: '🔥 Védd meg a sorozatod!', body: 'A sorozatod hamarosan megszakad! Olvass ma legalább 3 percet.' },
+    ],
+    vocab: [
+      { title: '🧠 Ismételd át a szavakat', body: 'A mentett szavaid készen állnak egy 2 perces gyakorlásra!' },
+    ],
+    inactivity: [
+      { title: '🦉 Hiányzol!', body: 'A könyvespolcod vár rád. Térj vissza a könyvedhez!' },
+    ],
+  },
+  uk: {
+    daily: [
+      { title: '📖 Час для читання!', body: 'Хвилина натхнення з класикою. Продовжуйте з місця, де зупинилися.' },
+    ],
+    streak: [
+      { title: '🔥 Збережіть свою серію!', body: 'Ваша серія під загрозою! Почитайте всього 3 хвилини сьогодні.' },
+    ],
+    vocab: [
+      { title: '🧠 Закріпіть нові слова', body: 'Збережені слова готові до 2-хвилинного повторення!' },
+    ],
+    inactivity: [
+      { title: '🦉 Ми сумуємо!', body: 'Ваша книжкова полиця чекає. Повертайтеся до читання!' },
+    ],
+  },
 };
 
 /**
@@ -122,16 +248,16 @@ export async function setupNotificationChannels(): Promise<void> {
 
   try {
     await Notifications.setNotificationChannelAsync(NOTIFICATION_CHANNELS.DAILY_REMINDER, {
-      name: 'Gündəlik Oxu Xatırlatmaları',
-      description: 'Gündəlik oxuma vərdişi və kitab xatırlatmaları',
+      name: 'Daily Reading Reminders',
+      description: 'Daily reading habit and vocabulary review reminders',
       importance: Notifications.AndroidImportance.HIGH,
       vibrationPattern: [0, 250, 250, 250],
       lightColor: '#D4AF7A',
     });
 
     await Notifications.setNotificationChannelAsync(NOTIFICATION_CHANNELS.STREAK_ALERT, {
-      name: 'Oxu Seriyası Xəbərdarlıqları',
-      description: 'Seriyanın pozulmasının qarşısını alan bildirişlər',
+      name: 'Reading Streak Alerts',
+      description: 'Alerts to help protect your daily reading streak',
       importance: Notifications.AndroidImportance.MAX,
       vibrationPattern: [0, 300, 150, 300],
       lightColor: '#F59E0B',

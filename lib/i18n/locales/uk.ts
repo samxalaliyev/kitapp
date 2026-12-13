@@ -525,5 +525,17 @@ export const ukTranslations: Record<TranslationKey, string> = {
   test_notification_sent_title: 'Тестове сповіщення надіслано',
   test_notification_sent_desc: 'Сповіщення з’явиться на екрані через 2 секунди.',
   notification_permission_denied: 'Дозвіл на сповіщення не надано. Увімкніть його в налаштуваннях пристрою.',
+  plan_quarterly_title: 'Litera Pro на 3 місяці',
+  plan_quarterly_period: '/ 3 міс.',
+  plan_save_badge: 'ЗНИЖКА {percent}%',
+  start_free_trial_btn: 'Спробувати {days} днів безкоштовно',
+  cancel_anytime_trust: 'Скасовуйте будь-коли в Google Play',
+  time_morning: 'Ранок',
+  time_afternoon: 'День',
+  time_evening: 'Вечір',
+  time_night: 'Ніч',
+  leaderboard_first_member: 'Ви перший учасник цієї ліги!',
+  not_found_title: 'Ця сторінка не існує.',
+  not_found_go_home: 'На головну',
 };
 

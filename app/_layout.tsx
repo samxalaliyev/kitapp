@@ -1,6 +1,6 @@
 import '@/lib/typography';
 import { useFonts } from 'expo-font';
-import { DarkTheme, DefaultTheme, Stack, ThemeProvider } from 'expo-router';
+import { DarkTheme, DefaultTheme, Stack, ThemeProvider, useRouter } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { useEffect } from 'react';
 import 'react-native-reanimated';
@@ -61,6 +61,7 @@ export default function RootLayout() {
 }
 
 function RootLayoutNav() {
+  const router = useRouter();
   const { colors } = useAppTheme();
   const { ready, uiLang } = useLanguage();
   const { loading: authLoading } = useAuth();
@@ -84,13 +85,24 @@ function RootLayoutNav() {
   }, [ready, authLoading, uiLang]);
 
   useEffect(() => {
-    const sub = Notifications.addNotificationResponseReceivedListener(() => {
-      // User tapped on notification - app is in foreground / active
+    const sub = Notifications.addNotificationResponseReceivedListener((response) => {
+      try {
+        const data = response?.notification?.request?.content?.data as Record<string, any> | undefined;
+        const notifType = String(data?.type || '');
+        const screen = String(data?.screen || '');
+        if (notifType === 'vocab_review' || screen === 'vocabulary') {
+          router.push('/(tabs)/vocabulary');
+        } else if (notifType === 'streak_alert' || screen === 'learn') {
+          router.push('/(tabs)/learn');
+        } else if (notifType === 'daily_reading' || notifType === 'inactivity' || screen === 'library') {
+          router.push('/(tabs)/library');
+        }
+      } catch {}
     });
     return () => {
       sub.remove();
     };
-  }, []);
+  }, [router]);
 
   if (!ready) {
     return null;
@@ -117,7 +129,6 @@ function RootLayoutNav() {
         <Stack.Screen name="book" options={{ headerShown: false }} />
         <Stack.Screen name="settings/language" options={{ headerShown: false }} />
         <Stack.Screen name="settings/ui-language" options={{ headerShown: false }} />
-        <Stack.Screen name="modal" options={{ presentation: 'modal' }} />
       </Stack>
     </ThemeProvider>
   );

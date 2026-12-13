@@ -15,7 +15,7 @@ export interface LeagueTier {
 export const LEAGUE_TIERS: LeagueTier[] = [
   {
     id: 'bronze',
-    nameKey: 'Bürünc Liqa',
+    nameKey: 'league_bronze',
     badge: '🥉',
     minXp: 0,
     maxXp: 250,
@@ -24,7 +24,7 @@ export const LEAGUE_TIERS: LeagueTier[] = [
   },
   {
     id: 'silver',
-    nameKey: 'Gümüş Liqa',
+    nameKey: 'league_silver',
     badge: '🥈',
     minXp: 251,
     maxXp: 700,
@@ -33,7 +33,7 @@ export const LEAGUE_TIERS: LeagueTier[] = [
   },
   {
     id: 'gold',
-    nameKey: 'Qızıl Liqa',
+    nameKey: 'league_gold',
     badge: '🥇',
     minXp: 701,
     maxXp: 1500,
@@ -42,7 +42,7 @@ export const LEAGUE_TIERS: LeagueTier[] = [
   },
   {
     id: 'sapphire',
-    nameKey: 'Sapfir Liqa',
+    nameKey: 'league_sapphire',
     badge: '💎',
     minXp: 1501,
     maxXp: 3000,
@@ -51,7 +51,7 @@ export const LEAGUE_TIERS: LeagueTier[] = [
   },
   {
     id: 'diamond',
-    nameKey: 'Brilyant Liqa',
+    nameKey: 'league_diamond',
     badge: '👑',
     minXp: 3001,
     maxXp: Infinity,
@@ -280,19 +280,15 @@ export async function fetchLeaderboard(
   try {
     const { isSupabaseConfigured, supabase } = await import('@/lib/supabase');
     if (isSupabaseConfigured && supabase) {
-      // 1. Query all users from Supabase profiles (try weekly_xp first)
-      let queryRes: any = await supabase
-        .from('profiles')
-        .select('id, display_name, email, weekly_xp')
-        .order('weekly_xp', { ascending: false })
-        .limit(60);
+      // 1. Call privacy-safe SECURITY DEFINER RPC (never exposes user emails or roles)
+      let queryRes: any = await supabase.rpc('get_weekly_leaderboard', { p_limit: 60 });
 
-      // 2. Graceful fallback if weekly_xp column does not exist or errors
+      // 2. Graceful fallback if migration v2 has not yet been applied on live Supabase
       if (queryRes.error) {
         queryRes = await supabase
           .from('profiles')
-          .select('id, display_name, email, xp')
-          .order('xp', { ascending: false })
+          .select('id, display_name, weekly_xp, xp')
+          .order('weekly_xp', { ascending: false })
           .limit(60);
       }
 
@@ -300,7 +296,7 @@ export async function fetchLeaderboard(
         users = queryRes.data
           .map((d: any) => ({
             id: d.id,
-            name: (d.display_name && d.display_name.trim()) || (d.email ? d.email.split('@')[0] : 'Guest'),
+            name: (d.display_name && d.display_name.trim()) || 'Reader',
             xp: Number(d.weekly_xp ?? d.xp ?? 0),
             isCurrentUser: d.id === userId,
             avatarBg: getAvatarColor(d.id || d.display_name || 'user'),

@@ -150,7 +150,7 @@ export async function parseEpubFile(filePath: string): Promise<ParsedBookData> {
   const opfContent = await zip.file(opfPath)?.async('string');
 
   if (!opfContent) {
-    throw new Error('EPUB arxivi zədələnib və ya açıla bilmir');
+    throw new Error('EPUB archive is damaged or unreadable');
   }
 
   // 2. Extract Metadata (Title, Creator)
@@ -207,7 +207,7 @@ export async function parseEpubFile(filePath: string): Promise<ParsedBookData> {
 
     if (chapterParagraphs.length > 0) {
       rawChapters.push({
-        title: title || `Fəsil ${rawChapters.length + 1}`,
+        title: title || `Chapter ${rawChapters.length + 1}`,
         paragraphs: chapterParagraphs,
       });
     }
