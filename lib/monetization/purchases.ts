@@ -27,9 +27,19 @@ export const PRODUCT_IDS = {
 
 export const ENTITLEMENT_IDS = {
   PRO: 'pro',
+  LITERA_PRO: 'litera_read_classic_books_pro',
   MAX: 'max',
   LEGACY_PREMIUM: 'premium',
 } as const;
+
+export interface RemoteCampaignConfig {
+  active: boolean;
+  badge: string;
+  title: string;
+  subtitle?: string;
+  endsAt?: string;
+  accentColor: string;
+}
 
 export interface StorePlanOffer {
   plan: 'premium_monthly' | 'premium_quarterly' | 'premium_yearly';
@@ -106,7 +116,10 @@ function extractEntitlementStatus(customerInfo: any): EntitlementStatus {
     };
   }
 
-  const proEnt = active[ENTITLEMENT_IDS.PRO] || active[ENTITLEMENT_IDS.LEGACY_PREMIUM];
+  const proEnt =
+    active[ENTITLEMENT_IDS.PRO] ||
+    active[ENTITLEMENT_IDS.LITERA_PRO] ||
+    active[ENTITLEMENT_IDS.LEGACY_PREMIUM];
   if (proEnt) {
     return {
       isPremium: true,
@@ -200,10 +213,57 @@ const DEV_FALLBACK_OFFERS: StorePlanOffer[] = [
   },
 ];
 
+function parseCampaignMetadata(
+  metadata: Record<string, unknown> | null | undefined,
+  lang?: string,
+): RemoteCampaignConfig | null {
+  if (!metadata || typeof metadata !== 'object') return null;
+
+  const rawActive = metadata.promo_active;
+  const isActive = rawActive === true || String(rawActive).toLowerCase() === 'true';
+  if (!isActive) return null;
+
+  const rawEndsAt = typeof metadata.promo_ends_at === 'string' ? metadata.promo_ends_at.trim() : '';
+  if (rawEndsAt) {
+    const endMs = Date.parse(rawEndsAt);
+    if (Number.isFinite(endMs) && endMs <= Date.now()) {
+      return null;
+    }
+  }
+
+  const normalizedLang = (lang || '').toLowerCase().trim();
+  const pickLocalized = (baseKey: string): string => {
+    if (normalizedLang) {
+      const locVal = metadata[`${baseKey}_${normalizedLang}`];
+      if (typeof locVal === 'string' && locVal.trim()) return locVal.trim();
+    }
+    const baseVal = metadata[baseKey];
+    return typeof baseVal === 'string' ? baseVal.trim() : '';
+  };
+
+  const badge = pickLocalized('promo_badge');
+  const title = pickLocalized('promo_title');
+  const subtitle = pickLocalized('promo_subtitle') || undefined;
+  if (!badge && !title) return null;
+
+  const rawAccent = typeof metadata.promo_accent === 'string' ? metadata.promo_accent.trim() : '';
+  const accentColor = /^#[0-9a-fA-F]{6}$/.test(rawAccent) ? rawAccent : '#DC2626';
+
+  return {
+    active: true,
+    badge: badge || 'SPECIAL OFFER',
+    title: title || badge,
+    subtitle,
+    endsAt: rawEndsAt || undefined,
+    accentColor,
+  };
+}
+
 class PurchasesService {
   private isConfigured = false;
   private currentUserId: string | null = null;
   private cachedOffers: StorePlanOffer[] | null = null;
+  private cachedOfferingMetadata: Record<string, unknown> | null = null;
   private listeners = new Set<(status: EntitlementStatus) => void>();
   private rcListenerRegistered = false;
 
@@ -290,6 +350,11 @@ class PurchasesService {
 
     try {
       const offerings = await PurchasesSDK.getOfferings();
+      if (offerings?.current?.metadata && typeof offerings.current.metadata === 'object') {
+        this.cachedOfferingMetadata = offerings.current.metadata as Record<string, unknown>;
+      } else {
+        this.cachedOfferingMetadata = null;
+      }
       const packages: any[] = offerings?.current?.availablePackages || [];
       if (packages.length === 0) {
         return __DEV__ ? DEV_FALLBACK_OFFERS : [];
@@ -396,6 +461,14 @@ class PurchasesService {
       crashReporter.captureException(error, { extra: { context: 'PurchasesService.getOffers' } });
       return __DEV__ ? DEV_FALLBACK_OFFERS : [];
     }
+  }
+
+  /**
+   * Returns the active remote promotional campaign configured via RevenueCat
+   * Offerings -> default -> Metadata (zero rebuild, zero backend load).
+   */
+  public getActiveCampaign(lang?: string): RemoteCampaignConfig | null {
+    return parseCampaignMetadata(this.cachedOfferingMetadata, lang);
   }
 
   /**

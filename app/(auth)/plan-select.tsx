@@ -18,19 +18,38 @@ import { useAuth } from '@/lib/auth/AuthContext';
 import { SUBSCRIPTIONS_ENABLED } from '@/lib/config/features';
 import { FontSize, FontWeight, Radius, Spacing } from '@/lib/design';
 import { useLanguage } from '@/lib/i18n/LanguageContext';
-import { purchasesService, type StorePlanOffer } from '@/lib/monetization/purchases';
+import {
+  purchasesService,
+  type RemoteCampaignConfig,
+  type StorePlanOffer,
+} from '@/lib/monetization/purchases';
 import type { SubscriptionPlan } from '@/lib/permissions/rbac';
 import { playSound } from '@/lib/sound-service';
 import { useAppTheme } from '@/lib/theme';
+
+function formatCountdown(endsAtIso?: string): string | null {
+  if (!endsAtIso) return null;
+  const diffMs = Date.parse(endsAtIso) - Date.now();
+  if (!Number.isFinite(diffMs) || diffMs <= 0) return null;
+  const totalSec = Math.floor(diffMs / 1000);
+  const days = Math.floor(totalSec / 86400);
+  const hours = Math.floor((totalSec % 86400) / 3600);
+  const mins = Math.floor((totalSec % 3600) / 60);
+  const secs = totalSec % 60;
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return days > 0 ? `${days}d ${pad(hours)}:${pad(mins)}:${pad(secs)}` : `${pad(hours)}:${pad(mins)}:${pad(secs)}`;
+}
 
 export default function PlanSelectScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const { colors } = useAppTheme();
-  const { t } = useLanguage();
+  const { t, uiLang } = useLanguage();
   const { upgradeSubscription, restorePurchases } = useAuth();
 
   const [offers, setOffers] = useState<StorePlanOffer[]>([]);
+  const [campaign, setCampaign] = useState<RemoteCampaignConfig | null>(null);
+  const [countdownText, setCountdownText] = useState<string | null>(null);
   const [loadingOffers, setLoadingOffers] = useState(true);
   const [selectedPlan, setSelectedPlan] = useState<SubscriptionPlan>('premium_yearly');
   const [loading, setLoading] = useState(false);
@@ -48,6 +67,9 @@ export default function PlanSelectScreen() {
       .then((list) => {
         if (!mounted) return;
         setOffers(list);
+        const activeCampaign = purchasesService.getActiveCampaign(uiLang);
+        setCampaign(activeCampaign);
+        setCountdownText(formatCountdown(activeCampaign?.endsAt));
         if (list.length > 0 && !list.some((o) => o.plan === selectedPlan)) {
           const yearly = list.find((o) => o.plan === 'premium_yearly');
           setSelectedPlan(yearly ? yearly.plan : list[0].plan);
@@ -59,7 +81,24 @@ export default function PlanSelectScreen() {
     return () => {
       mounted = false;
     };
-  }, [router]);
+  }, [router, uiLang]);
+
+  useEffect(() => {
+    if (!campaign?.endsAt) {
+      setCountdownText(null);
+      return;
+    }
+    const tick = () => {
+      const formatted = formatCountdown(campaign.endsAt);
+      setCountdownText(formatted);
+      if (!formatted) {
+        setCampaign(null);
+      }
+    };
+    tick();
+    const timer = setInterval(tick, 1000);
+    return () => clearInterval(timer);
+  }, [campaign?.endsAt]);
 
   const selectedOffer = useMemo(
     () => offers.find((o) => o.plan === selectedPlan),
@@ -167,6 +206,38 @@ export default function PlanSelectScreen() {
       ]}
     >
       <ScrollView contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false}>
+        {/* Remote Seasonal Campaign Banner (controlled via RevenueCat Offering Metadata) */}
+        {campaign?.active ? (
+          <View
+            style={[
+              styles.campaignBanner,
+              {
+                backgroundColor: colors.isDark ? 'rgba(220, 38, 38, 0.16)' : '#FEF2F2',
+                borderColor: campaign.accentColor,
+              },
+            ]}
+          >
+            <View style={styles.campaignHeaderRow}>
+              <View style={[styles.campaignBadge, { backgroundColor: campaign.accentColor }]}>
+                <Feather name="gift" size={12} color="#FFFFFF" />
+                <Text style={styles.campaignBadgeText}>{campaign.badge}</Text>
+              </View>
+              {countdownText ? (
+                <View style={styles.campaignTimerPill}>
+                  <Feather name="clock" size={12} color={campaign.accentColor} />
+                  <Text style={[styles.campaignTimerText, { color: campaign.accentColor }]}>
+                    {countdownText}
+                  </Text>
+                </View>
+              ) : null}
+            </View>
+            <Text style={[styles.campaignTitle, { color: colors.text }]}>{campaign.title}</Text>
+            {campaign.subtitle ? (
+              <Text style={[styles.campaignSub, { color: colors.textMuted }]}>{campaign.subtitle}</Text>
+            ) : null}
+          </View>
+        ) : null}
+
         {/* Hero Card matching Litera's modern gold/obsidian aesthetic */}
         <LinearGradient
           colors={colors.isDark ? ['#1b1610', '#121521'] : ['#fffbeb', '#f8fafc']}
@@ -565,5 +636,49 @@ const styles = StyleSheet.create({
   },
   pressed: {
     opacity: 0.85,
+  },
+  campaignBanner: {
+    borderRadius: Radius.lg,
+    borderWidth: 1.5,
+    padding: Spacing.md,
+    gap: 6,
+  },
+  campaignHeaderRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: Spacing.sm,
+  },
+  campaignBadge: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: Radius.pill,
+  },
+  campaignBadgeText: {
+    color: '#FFFFFF',
+    fontSize: 11,
+    fontWeight: FontWeight.extrabold,
+    letterSpacing: 0.4,
+  },
+  campaignTimerPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+  },
+  campaignTimerText: {
+    fontSize: 12,
+    fontWeight: FontWeight.extrabold,
+    fontVariant: ['tabular-nums'],
+  },
+  campaignTitle: {
+    fontSize: FontSize.md,
+    fontWeight: FontWeight.extrabold,
+  },
+  campaignSub: {
+    fontSize: FontSize.xs,
+    lineHeight: 17,
   },
 });
