@@ -57,12 +57,13 @@ export const FontSize = {
 };
 
 export const Fonts = {
-  light: 'CeraPro-Light',
-  regular: 'CeraPro-Medium',
-  medium: 'CeraPro-Medium',
-  bold: 'CeraPro-Bold',
-  black: 'CeraPro-Black',
-  italic: 'CeraPro-Italic',
+  light: 'PlusJakartaSans-Light',
+  regular: 'PlusJakartaSans-Regular',
+  medium: 'PlusJakartaSans-Medium',
+  semibold: 'PlusJakartaSans-SemiBold',
+  bold: 'PlusJakartaSans-Bold',
+  black: 'PlusJakartaSans-ExtraBold',
+  italic: 'PlusJakartaSans-Italic',
 } as const;
 
 export const FontWeight = {

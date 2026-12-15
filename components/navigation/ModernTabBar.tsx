@@ -35,7 +35,7 @@ const TAB_CONFIGS: Record<string, TabItemConfig> = {
   settings: { icon: 'settings', titleKey: 'tab_settings', fallback: 'Settings' },
 };
 
-export default function ModernTabBar({
+const ModernTabBar = React.memo(function ModernTabBar({
   state,
   navigation,
 }: ModernTabBarProps) {
@@ -92,11 +92,19 @@ export default function ModernTabBar({
     });
 
     if (!event.defaultPrevented) {
-      requestAnimationFrame(() => {
-        navigation.navigate(routeName);
-      });
+      navigation.navigate(routeName);
     }
   };
+
+  const DockWrapper: any = Platform.OS === 'ios' ? GlassView : View;
+  const dockExtraProps =
+    Platform.OS === 'ios'
+      ? {
+          glassEffectStyle: 'regular',
+          colorScheme: colors.isDark ? 'dark' : 'light',
+          isInteractive: true,
+        }
+      : {};
 
   return (
     <View
@@ -106,16 +114,14 @@ export default function ModernTabBar({
       ]}
       pointerEvents="box-none"
     >
-      <GlassView
-        glassEffectStyle="regular"
-        colorScheme={colors.isDark ? 'dark' : 'light'}
-        isInteractive={true}
+      <DockWrapper
+        {...dockExtraProps}
         style={[
           styles.dockContainer,
           {
             backgroundColor: colors.isDark
-              ? 'rgba(18, 22, 34, 0.88)'
-              : 'rgba(255, 255, 255, 0.90)',
+              ? 'rgba(18, 22, 34, 0.92)'
+              : 'rgba(255, 255, 255, 0.94)',
             borderColor: colors.isDark
               ? 'rgba(255, 255, 255, 0.14)'
               : 'rgba(0, 0, 0, 0.08)',
@@ -193,10 +199,12 @@ export default function ModernTabBar({
             </Pressable>
           );
         })}
-      </GlassView>
+      </DockWrapper>
     </View>
   );
-}
+});
+
+export default ModernTabBar;
 
 const styles = StyleSheet.create({
   outerWrapper: {

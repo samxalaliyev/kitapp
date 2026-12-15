@@ -1,3 +1,4 @@
+import { useCallback } from 'react';
 import { Tabs } from 'expo-router';
 
 import ModernTabBar from '@/components/navigation/ModernTabBar';
@@ -6,11 +7,20 @@ import { useLanguage } from '@/lib/i18n/LanguageContext';
 export default function TabLayout() {
   const { t } = useLanguage();
 
+  const renderTabBar = useCallback(
+    (props: any) => <ModernTabBar {...props} />,
+    [],
+  );
+
   return (
     <Tabs
-      tabBar={(props) => <ModernTabBar {...(props as any)} />}
+      tabBar={renderTabBar}
+      detachInactiveScreens={false}
       screenOptions={{
         headerShown: false,
+        lazy: true,
+        freezeOnBlur: true,
+        animation: 'none',
       }}
     >
       <Tabs.Screen

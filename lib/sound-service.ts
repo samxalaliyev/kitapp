@@ -1,5 +1,5 @@
 /**
- * UI Audio & Haptic Feedback Service
+ * UI Audio Feedback Service
  *
  * Clean, minimal Duolingo-style sound palette:
  * - `tap` (`pop-1.mp3`): Crisp, tactile button/tile/tab click
@@ -13,7 +13,6 @@
  * never treats UI clicks as a media/music session.
  */
 import { createAudioPlayer, preload, setAudioModeAsync, type AudioPlayer } from 'expo-audio';
-import * as Haptics from 'expo-haptics';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { AppState, type AppStateStatus } from 'react-native';
 
@@ -222,11 +221,6 @@ export async function setSoundEffectsEnabled(enabled: boolean): Promise<void> {
 export function playSound(type: SoundEffectType): void {
   const canonical = resolveCanonicalType(type);
 
-  // Subtle haptic feedback on key interactions
-  if (canonical) {
-    triggerHaptic(canonical);
-  }
-
   if (!isSoundEnabled || !canonical) return;
 
   try {
@@ -259,22 +253,4 @@ export function playSound(type: SoundEffectType): void {
   } catch {
     // Audio playback should never crash the UI
   }
-}
-
-function triggerHaptic(type: CanonicalSoundType): void {
-  try {
-    switch (type) {
-      case 'tap':
-        Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
-        break;
-      case 'correct':
-      case 'complete':
-      case 'chest':
-        Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
-        break;
-      case 'wrong':
-        Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error).catch(() => {});
-        break;
-    }
-  } catch {}
 }

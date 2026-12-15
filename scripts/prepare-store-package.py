@@ -32,15 +32,15 @@ def prepare_all_store_and_app_assets():
     store_dir = 'assets/store'
     os.makedirs(store_dir, exist_ok=True)
 
-    cera_bold = 'assets/fonts/CeraPro-Bold.otf'
-    cera_medium = 'assets/fonts/CeraPro-Medium.otf'
+    jakarta_bold = 'node_modules/@expo-google-fonts/plus-jakarta-sans/700Bold/PlusJakartaSans_700Bold.ttf'
+    jakarta_medium = 'node_modules/@expo-google-fonts/plus-jakarta-sans/500Medium/PlusJakartaSans_500Medium.ttf'
 
     try:
-        font_header = ImageFont.truetype(cera_bold, 62)
-        font_sub = ImageFont.truetype(cera_medium, 36)
-        font_badge = ImageFont.truetype(cera_bold, 28)
-        font_card_title = ImageFont.truetype(cera_bold, 40)
-        font_card_desc = ImageFont.truetype(cera_medium, 28)
+        font_header = ImageFont.truetype(jakarta_bold, 62)
+        font_sub = ImageFont.truetype(jakarta_medium, 36)
+        font_badge = ImageFont.truetype(jakarta_bold, 28)
+        font_card_title = ImageFont.truetype(jakarta_bold, 40)
+        font_card_desc = ImageFont.truetype(jakarta_medium, 28)
     except Exception:
         font_header = ImageFont.load_default()
         font_sub = ImageFont.load_default()

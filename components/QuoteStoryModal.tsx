@@ -43,6 +43,8 @@ export interface QuoteStoryModalProps {
   onClose: () => void;
 }
 
+type StoryLayoutVariant = 'classic' | 'editorial_framed' | 'left_bar';
+
 interface Theme {
   id: string;
   nameKey: TranslationKey;
@@ -53,6 +55,8 @@ interface Theme {
   subTextColor: string;
   accent: string;
   quoteMarkColor: string;
+  fontFamily: string;
+  layout: StoryLayoutVariant;
 }
 
 const THEMES: Theme[] = [
@@ -66,6 +70,73 @@ const THEMES: Theme[] = [
     subTextColor: '#d4af7a',
     accent: '#d4af7a',
     quoteMarkColor: '#d4af7a',
+    fontFamily: 'Lora-Italic',
+    layout: 'classic',
+  },
+  {
+    id: 'vintage_editorial',
+    nameKey: 'story_theme_vintage_editorial',
+    colors: ['#FAF6EE', '#F3EBDC', '#EAE0CC'],
+    cardBg: 'rgba(255, 252, 246, 0.85)',
+    cardBorder: 'rgba(139, 108, 66, 0.45)',
+    textColor: '#1E1A16',
+    subTextColor: '#7A6245',
+    accent: '#8B6C42',
+    quoteMarkColor: '#B89566',
+    fontFamily: 'PlayfairDisplay-Italic',
+    layout: 'editorial_framed',
+  },
+  {
+    id: 'minimalist_ink',
+    nameKey: 'story_theme_minimalist_ink',
+    colors: ['#050507', '#0C0D12', '#13151C'],
+    cardBg: 'rgba(255, 255, 255, 0.03)',
+    cardBorder: 'rgba(255, 255, 255, 0.12)',
+    textColor: '#F9FAFB',
+    subTextColor: '#A1A1AA',
+    accent: '#D4AF7A',
+    quoteMarkColor: '#D4AF7A',
+    fontFamily: 'CormorantGaramond-Medium',
+    layout: 'left_bar',
+  },
+  {
+    id: 'midnight_aurora',
+    nameKey: 'story_theme_midnight_aurora',
+    colors: ['#071324', '#0E2A47', '#09182D'],
+    cardBg: 'rgba(255, 255, 255, 0.07)',
+    cardBorder: 'rgba(125, 211, 252, 0.30)',
+    textColor: '#F0F9FF',
+    subTextColor: '#7DD3FC',
+    accent: '#38BDF8',
+    quoteMarkColor: '#7DD3FC',
+    fontFamily: 'Literata-Italic',
+    layout: 'classic',
+  },
+  {
+    id: 'sage_botanical',
+    nameKey: 'story_theme_sage_botanical',
+    colors: ['#EFF2EA', '#DFE6D6', '#CED8C2'],
+    cardBg: 'rgba(255, 255, 255, 0.58)',
+    cardBorder: 'rgba(54, 83, 62, 0.28)',
+    textColor: '#1B2E22',
+    subTextColor: '#43624D',
+    accent: '#2F523B',
+    quoteMarkColor: '#4D7358',
+    fontFamily: 'EBGaramond-Regular',
+    layout: 'editorial_framed',
+  },
+  {
+    id: 'rose_linen',
+    nameKey: 'story_theme_rose_linen',
+    colors: ['#FDF2F5', '#F8E1E8', '#F0CBD7'],
+    cardBg: 'rgba(255, 255, 255, 0.62)',
+    cardBorder: 'rgba(159, 18, 57, 0.22)',
+    textColor: '#3B0F21',
+    subTextColor: '#881337',
+    accent: '#9F1239',
+    quoteMarkColor: '#BE123C',
+    fontFamily: 'PlayfairDisplay-Regular',
+    layout: 'left_bar',
   },
   {
     id: 'sunset_glow',
@@ -77,6 +148,8 @@ const THEMES: Theme[] = [
     subTextColor: '#fecdd3',
     accent: '#fb7185',
     quoteMarkColor: '#fecdd3',
+    fontFamily: 'Lora-Regular',
+    layout: 'classic',
   },
   {
     id: 'royal_velvet',
@@ -88,6 +161,8 @@ const THEMES: Theme[] = [
     subTextColor: '#c7d2fe',
     accent: '#818cf8',
     quoteMarkColor: '#c7d2fe',
+    fontFamily: 'LibreBaskerville-Regular',
+    layout: 'classic',
   },
   {
     id: 'emerald_forest',
@@ -99,6 +174,8 @@ const THEMES: Theme[] = [
     subTextColor: '#a7f3d0',
     accent: '#34d399',
     quoteMarkColor: '#a7f3d0',
+    fontFamily: 'Literata-Regular',
+    layout: 'classic',
   },
   {
     id: 'warm_parchment',
@@ -110,6 +187,8 @@ const THEMES: Theme[] = [
     subTextColor: '#78350f',
     accent: '#b45309',
     quoteMarkColor: '#b45309',
+    fontFamily: 'EBGaramond-Italic',
+    layout: 'editorial_framed',
   },
 ];
 
@@ -391,10 +470,19 @@ export function QuoteStoryModal({
                           backgroundColor: selectedTheme.cardBg,
                           borderColor: selectedTheme.cardBorder,
                         },
+                        selectedTheme.layout === 'editorial_framed' && {
+                          borderRadius: 6,
+                          borderWidth: 1.5,
+                        },
                       ]}
                     >
                       {/* Brand Header */}
-                      <View style={styles.cardHeader}>
+                      <View
+                        style={[
+                          styles.cardHeader,
+                          selectedTheme.layout === 'editorial_framed' && { justifyContent: 'center' },
+                        ]}
+                      >
                         <Feather name="book-open" size={12} color={selectedTheme.accent} />
                         <Text style={[styles.cardBrandText, { color: selectedTheme.subTextColor }]}>
                           LITERA
@@ -402,10 +490,29 @@ export function QuoteStoryModal({
                       </View>
 
                       {/* Quote Body */}
-                      <View style={styles.quoteBody}>
-                        <Text style={[styles.quoteMark, { color: selectedTheme.quoteMarkColor }]}>
-                          “
-                        </Text>
+                      <View
+                        style={[
+                          styles.quoteBody,
+                          selectedTheme.layout === 'left_bar' && {
+                            borderLeftWidth: 3,
+                            borderLeftColor: selectedTheme.accent,
+                            paddingLeft: 16,
+                          },
+                          selectedTheme.layout === 'editorial_framed' && {
+                            alignItems: 'center',
+                          },
+                        ]}
+                      >
+                        {selectedTheme.layout !== 'left_bar' ? (
+                          <Text
+                            style={[
+                              styles.quoteMark,
+                              { color: selectedTheme.quoteMarkColor, fontFamily: selectedTheme.fontFamily },
+                            ]}
+                          >
+                            “
+                          </Text>
+                        ) : null}
                         <Text
                           style={[
                             styles.quoteText,
@@ -413,6 +520,8 @@ export function QuoteStoryModal({
                               color: selectedTheme.textColor,
                               fontSize: formattedQuote.fontSize,
                               lineHeight: formattedQuote.lineHeight,
+                              fontFamily: selectedTheme.fontFamily,
+                              textAlign: selectedTheme.layout === 'editorial_framed' ? 'center' : 'left',
                             },
                           ]}
                         >

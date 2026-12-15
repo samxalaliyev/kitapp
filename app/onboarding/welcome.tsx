@@ -302,9 +302,9 @@ export default function WelcomeScreen() {
 }
 
 /* ─── Styles ─────────────────────────────────────────────────── */
-const fontBold = Platform.select({ default: 'CeraPro-Bold', ios: 'CeraPro-Bold', android: 'CeraPro-Bold' });
-const fontMedium = Platform.select({ default: 'CeraPro-Medium', ios: 'CeraPro-Medium', android: 'CeraPro-Medium' });
-const fontBlack = Platform.select({ default: 'CeraPro-Black', ios: 'CeraPro-Black', android: 'CeraPro-Black' });
+const fontBold = Platform.select({ default: 'PlusJakartaSans-Bold', ios: 'PlusJakartaSans-Bold', android: 'PlusJakartaSans-Bold' });
+const fontMedium = Platform.select({ default: 'PlusJakartaSans-Medium', ios: 'PlusJakartaSans-Medium', android: 'PlusJakartaSans-Medium' });
+const fontBlack = Platform.select({ default: 'PlusJakartaSans-ExtraBold', ios: 'PlusJakartaSans-ExtraBold', android: 'PlusJakartaSans-ExtraBold' });
 
 const styles = StyleSheet.create({
   root: {

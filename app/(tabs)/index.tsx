@@ -3,6 +3,7 @@ import {
   Alert,
   Dimensions,
   FlatList,
+  InteractionManager,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -435,10 +436,13 @@ export default function HomeScreen() {
 
   useFocusEffect(
     useCallback(() => {
-      loadActiveReadingBook();
-      getStreakInfo()
-        .then((info) => setStreakCount(info.streak))
-        .catch(() => {});
+      const task = InteractionManager.runAfterInteractions(() => {
+        loadActiveReadingBook();
+        getStreakInfo()
+          .then((info) => setStreakCount(info.streak))
+          .catch(() => {});
+      });
+      return () => task.cancel();
     }, [loadActiveReadingBook]),
   );
 

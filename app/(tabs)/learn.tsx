@@ -1,6 +1,7 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useMemo, useRef, useState } from 'react';
 import {
   Alert,
+  InteractionManager,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -64,13 +65,23 @@ export default function LearnScreen() {
     return undefined;
   }, [activePlayingUnit, sections]);
 
-  // Load continuous sections and user hearts
-  const loadPathData = useCallback(async () => {
+  const lastLoadedRef = useRef(0);
+  const lastLoadedLangRef = useRef(activeLang);
+
+  // Load continuous sections and user hearts (never flashes loader after initial mount)
+  const loadPathData = useCallback(async (force = true) => {
+    const now = Date.now();
+    const langChanged = lastLoadedLangRef.current !== activeLang;
+    if (!force && !langChanged && lastLoadedRef.current > 0 && now - lastLoadedRef.current < 4000) {
+      return;
+    }
     try {
       const [secList, h] = await Promise.all([
         listContinuousSectionsWithProgress(activeLang),
         getHearts(),
       ]);
+      lastLoadedRef.current = Date.now();
+      lastLoadedLangRef.current = activeLang;
       setSections(secList);
       setHearts(h);
     } catch (err) {
@@ -80,13 +91,12 @@ export default function LearnScreen() {
     }
   }, [activeLang]);
 
-  useEffect(() => {
-    loadPathData();
-  }, [loadPathData]);
-
   useFocusEffect(
     useCallback(() => {
-      loadPathData();
+      const task = InteractionManager.runAfterInteractions(() => {
+        loadPathData(false);
+      });
+      return () => task.cancel();
     }, [loadPathData])
   );
 

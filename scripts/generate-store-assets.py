@@ -57,15 +57,15 @@ def create_store_assets():
     font_subtitle = None
     font_tag = None
 
-    # Check available fonts in assets/fonts/
-    cera_bold = 'assets/fonts/CeraPro-Bold.otf'
-    cera_medium = 'assets/fonts/CeraPro-Medium.otf'
+    # Check available open-source Plus Jakarta Sans fonts
+    jakarta_bold = 'node_modules/@expo-google-fonts/plus-jakarta-sans/700Bold/PlusJakartaSans_700Bold.ttf'
+    jakarta_medium = 'node_modules/@expo-google-fonts/plus-jakarta-sans/500Medium/PlusJakartaSans_500Medium.ttf'
 
     try:
-        if os.path.exists(cera_bold):
-            font_title = ImageFont.truetype(cera_bold, 64)
-            font_subtitle = ImageFont.truetype(cera_medium, 22)
-            font_tag = ImageFont.truetype(cera_medium, 16)
+        if os.path.exists(jakarta_bold):
+            font_title = ImageFont.truetype(jakarta_bold, 64)
+            font_subtitle = ImageFont.truetype(jakarta_medium, 22)
+            font_tag = ImageFont.truetype(jakarta_medium, 16)
         else:
             font_title = ImageFont.load_default()
             font_subtitle = ImageFont.load_default()

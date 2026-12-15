@@ -22,7 +22,14 @@ const LEGACY_KEYS = {
 };
 
 export type FontSizeLevel = 'small' | 'normal' | 'large' | 'xlarge';
-export type FontFamilyChoice = 'serif' | 'sans' | 'sofia' | 'outfit' | 'cabin';
+export type FontFamilyChoice =
+  | 'sans'
+  | 'serif'
+  | 'literata'
+  | 'garamond'
+  | 'playfair'
+  | 'cormorant'
+  | 'baskerville';
 export type ThemeChoice = 'paper' | 'sepia' | 'cream' | 'dark' | 'black';
 export type TextAlignChoice = 'left' | 'justify';
 
@@ -43,14 +50,33 @@ export const FONT_SIZE_PX: Record<FontSizeLevel, number> = {
   xlarge: 25,
 };
 
-// Pure React Native platform font family mapping (iOS & Android native fonts)
+// 100% SIL Open Font License (OFL) bundled reading typefaces
 export const FONT_FAMILY_NATIVE: Record<FontFamilyChoice, string> = {
-  serif: Platform.select({ ios: 'Georgia', android: 'serif', default: 'serif' }) || 'serif',
-  sans: 'CeraPro-Medium',
-  sofia: Platform.select({ ios: 'Snell Roundhand', android: 'sans-serif-light', default: 'sans-serif' }) || 'sans-serif',
-  outfit: Platform.select({ ios: 'Avenir-Medium', android: 'sans-serif-medium', default: 'sans-serif-medium' }) || 'sans-serif',
-  cabin: Platform.select({ ios: 'Optima', android: 'sans-serif-condensed', default: 'sans-serif' }) || 'sans-serif',
+  sans: 'PlusJakartaSans-Regular',
+  serif: 'Lora-Regular',
+  literata: 'Literata-Regular',
+  garamond: 'EBGaramond-Regular',
+  playfair: 'PlayfairDisplay-Regular',
+  cormorant: 'CormorantGaramond-Medium',
+  baskerville: 'LibreBaskerville-Regular',
 };
+
+export interface ReaderFontMeta {
+  key: FontFamilyChoice;
+  displayName: string;
+  styleTag: string;
+  isPremium: boolean;
+}
+
+export const READER_FONT_CATALOG: ReaderFontMeta[] = [
+  { key: 'sans', displayName: 'Plus Jakarta', styleTag: 'Modern Sans', isPremium: false },
+  { key: 'serif', displayName: 'Lora', styleTag: 'Warm Serif', isPremium: false },
+  { key: 'literata', displayName: 'Literata', styleTag: 'E-Book Pro', isPremium: true },
+  { key: 'garamond', displayName: 'EB Garamond', styleTag: 'Classic Print', isPremium: true },
+  { key: 'playfair', displayName: 'Playfair', styleTag: 'Editorial', isPremium: true },
+  { key: 'cormorant', displayName: 'Cormorant', styleTag: 'Royal Literary', isPremium: true },
+  { key: 'baskerville', displayName: 'Baskerville', styleTag: 'Vintage Novel', isPremium: true },
+];
 
 export interface ThemeConfig {
   bg: string;
@@ -74,11 +100,13 @@ export const FONT_SIZE_LABELS: Record<FontSizeLevel, string> = {
 };
 
 export const FONT_FAMILY_LABELS: Record<FontFamilyChoice, string> = {
-  serif: 'Serif (Klassik)',
-  sans: 'Cera Pro (Müasir)',
-  sofia: 'Sofia (Zərif)',
-  outfit: 'Outfit (Geniş Qrotesk)',
-  cabin: 'Cabin (Yumşaq Həndəsi)',
+  sans: 'Plus Jakarta Sans',
+  serif: 'Lora (Klassik)',
+  literata: 'Literata (E-Kitab)',
+  garamond: 'EB Garamond',
+  playfair: 'Playfair Display',
+  cormorant: 'Cormorant',
+  baskerville: 'Libre Baskerville',
 };
 
 export const THEME_LABELS: Record<ThemeChoice, string> = {
@@ -130,9 +158,21 @@ export async function getReaderSettings(): Promise<ReaderSettings> {
       getSettingWithFallback(KEYS.textAlign, LEGACY_KEYS.textAlign),
     ]);
 
+    const legacyFontMap: Record<string, FontFamilyChoice> = {
+      sofia: 'cormorant',
+      outfit: 'literata',
+      cabin: 'baskerville',
+    };
+    const normalizedFont: FontFamilyChoice =
+      savedFontFamily && savedFontFamily in FONT_FAMILY_NATIVE
+        ? (savedFontFamily as FontFamilyChoice)
+        : savedFontFamily && legacyFontMap[savedFontFamily]
+        ? legacyFontMap[savedFontFamily]
+        : DEFAULTS.fontFamily;
+
     return {
       fontSize: (savedFontSize as FontSizeLevel) || DEFAULTS.fontSize,
-      fontFamily: (savedFontFamily as FontFamilyChoice) || DEFAULTS.fontFamily,
+      fontFamily: normalizedFont,
       theme: (savedTheme as ThemeChoice) || DEFAULTS.theme,
       lineHeight: savedLineHeight ? parseFloat(savedLineHeight) : DEFAULTS.lineHeight,
       letterSpacing: savedLetterSpacing ? parseFloat(savedLetterSpacing) : DEFAULTS.letterSpacing,

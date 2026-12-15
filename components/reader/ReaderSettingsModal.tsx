@@ -17,8 +17,9 @@ import {
   THEMES,
   saveReaderSettings,
   FONT_FAMILY_NATIVE,
-  type FontFamilyChoice,
+  READER_FONT_CATALOG,
   type FontSizeLevel,
+  type ReaderFontMeta,
   type ReaderSettings,
   type TextAlignChoice,
   type ThemeChoice,
@@ -34,20 +35,6 @@ export interface ReaderSettingsModalProps {
 }
 
 const SIZE_ORDER: FontSizeLevel[] = ['small', 'normal', 'large', 'xlarge'];
-
-interface FontOption {
-  key: FontFamilyChoice;
-  labelKey: 'font_serif' | 'font_sans' | 'font_sofia' | 'font_outfit' | 'font_cabin';
-  isPremium: boolean;
-}
-
-const FAMILY_OPTIONS: FontOption[] = [
-  { key: 'sans', labelKey: 'font_sans', isPremium: false },
-  { key: 'serif', labelKey: 'font_serif', isPremium: false },
-  { key: 'sofia', labelKey: 'font_sofia', isPremium: true },
-  { key: 'outfit', labelKey: 'font_outfit', isPremium: true },
-  { key: 'cabin', labelKey: 'font_cabin', isPremium: true },
-];
 
 const THEME_ORDER: ThemeChoice[] = ['paper', 'sepia', 'cream', 'dark', 'black'];
 
@@ -81,7 +68,7 @@ export function ReaderSettingsModal({
     }
   };
 
-  const handleFontSelect = (opt: FontOption) => {
+  const handleFontSelect = (opt: ReaderFontMeta) => {
     if (opt.isPremium && !isPremium) {
       onOpenPaywall?.();
       return;
@@ -259,13 +246,14 @@ export function ReaderSettingsModal({
               </View>
             </View>
 
-            {/* 3. Font Family Selection */}
+            {/* 3. Editorial Font Family Gallery */}
             <Text style={[styles.sectionLabel, { color: colors.textMuted }]}>
               {t('reader_label_font_family')}
             </Text>
             <View style={styles.fontGrid}>
-              {FAMILY_OPTIONS.map((opt) => {
+              {READER_FONT_CATALOG.map((opt) => {
                 const active = opt.key === settings.fontFamily;
+                const locked = opt.isPremium && !isPremium;
                 return (
                   <Pressable
                     key={opt.key}
@@ -273,30 +261,48 @@ export function ReaderSettingsModal({
                     style={({ pressed }) => [
                       styles.fontCard,
                       {
-                        backgroundColor: colors.surface,
+                        backgroundColor: colors.bg,
                         borderColor: active ? colors.primary : colors.surfaceBorder,
                       },
                       active && {
-                        backgroundColor: colors.isDark ? 'rgba(212, 175, 122, 0.15)' : '#fef3c7',
+                        backgroundColor: colors.isDark ? 'rgba(212, 175, 122, 0.16)' : '#fef3c7',
                         borderWidth: 1.5,
                       },
                       pressed && styles.pressed,
                     ]}
                   >
+                    <View style={styles.fontCardTop}>
+                      <Text
+                        style={[
+                          styles.fontSpecimen,
+                          { fontFamily: FONT_FAMILY_NATIVE[opt.key], color: active ? colors.primary : colors.text },
+                        ]}
+                      >
+                        Aa
+                      </Text>
+                      {locked ? (
+                        <View style={styles.proPill}>
+                          <Feather name="lock" size={9} color="#0d0f17" />
+                          <Text style={styles.proPillText}>PRO</Text>
+                        </View>
+                      ) : active ? (
+                        <View style={[styles.activeCheck, { backgroundColor: colors.primary }]}>
+                          <Feather name="check" size={10} color="#0d0f17" />
+                        </View>
+                      ) : null}
+                    </View>
                     <Text
                       style={[
                         styles.fontCardText,
-                        { fontFamily: FONT_FAMILY_NATIVE[opt.key], color: colors.text },
-                        active && [styles.fontCardTextActive, { color: colors.primary }],
+                        { fontFamily: FONT_FAMILY_NATIVE[opt.key], color: active ? colors.primary : colors.text },
                       ]}
+                      numberOfLines={1}
                     >
-                      {t(opt.labelKey)}
+                      {opt.displayName}
                     </Text>
-                    {opt.isPremium && !isPremium ? (
-                      <View style={styles.crownBadge}>
-                        <Feather name="award" size={12} color={colors.primary} />
-                      </View>
-                    ) : null}
+                    <Text style={[styles.fontStyleTag, { color: colors.textMuted }]} numberOfLines={1}>
+                      {opt.styleTag}
+                    </Text>
                   </Pressable>
                 );
               })}
@@ -466,33 +472,50 @@ const styles = StyleSheet.create({
   },
   fontCard: {
     width: '48%',
+    paddingHorizontal: Spacing.md,
+    paddingVertical: 11,
+    borderRadius: Radius.md,
+    borderWidth: 1,
+    gap: 2,
+  },
+  fontCardTop: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    paddingHorizontal: Spacing.md,
-    paddingVertical: 12,
-    borderRadius: Radius.md,
-    backgroundColor: '#191e2e',
-    borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.08)',
+    marginBottom: 2,
   },
-  fontCardActive: {
-    backgroundColor: 'rgba(212, 175, 122, 0.15)',
-    borderColor: '#d4af7a',
-    borderWidth: 1.5,
+  fontSpecimen: {
+    fontSize: 21,
+    lineHeight: 25,
+  },
+  proPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 3,
+    backgroundColor: '#d4af7a',
+    paddingHorizontal: 6,
+    paddingVertical: 2,
+    borderRadius: Radius.pill,
+  },
+  proPillText: {
+    color: '#0d0f17',
+    fontSize: 9,
+    fontWeight: FontWeight.extrabold,
+    letterSpacing: 0.5,
+  },
+  activeCheck: {
+    width: 18,
+    height: 18,
+    borderRadius: 9,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   fontCardText: {
-    color: '#f8fafc',
-    fontSize: FontSize.xs,
-    fontWeight: FontWeight.medium,
-    flex: 1,
+    fontSize: 13.5,
+    lineHeight: 18,
   },
-  fontCardTextActive: {
-    color: '#d4af7a',
-    fontWeight: FontWeight.bold,
-  },
-  crownBadge: {
-    marginLeft: 4,
+  fontStyleTag: {
+    fontSize: 10.5,
   },
   pressed: {
     opacity: 0.75,

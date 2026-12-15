@@ -32,13 +32,29 @@ SplashScreen.preventAutoHideAsync().catch(() => {});
 export default function RootLayout() {
   const [loaded, error] = useFonts({
     SpaceMono: require('../assets/fonts/SpaceMono-Regular.ttf'),
-    'CeraPro-Light': require('../assets/fonts/CeraPro-Light.otf'),
-    'CeraPro-Medium': require('../assets/fonts/CeraPro-Medium.otf'),
-    'CeraPro-Bold': require('../assets/fonts/CeraPro-Bold.otf'),
-    'CeraPro-Black': require('../assets/fonts/CeraPro-Black.otf'),
-    'CeraPro-Italic': require('../assets/fonts/CeraPro-Italic.otf'),
-    'CeraPro-Regular': require('../assets/fonts/CeraPro-Medium.otf'),
-    CeraPro: require('../assets/fonts/CeraPro-Medium.otf'),
+    // App-wide UI & Modern Sans (SIL OFL — Plus Jakarta Sans)
+    'PlusJakartaSans-Light': require('@expo-google-fonts/plus-jakarta-sans/300Light/PlusJakartaSans_300Light.ttf'),
+    'PlusJakartaSans-Regular': require('@expo-google-fonts/plus-jakarta-sans/400Regular/PlusJakartaSans_400Regular.ttf'),
+    'PlusJakartaSans-Medium': require('@expo-google-fonts/plus-jakarta-sans/500Medium/PlusJakartaSans_500Medium.ttf'),
+    'PlusJakartaSans-SemiBold': require('@expo-google-fonts/plus-jakarta-sans/600SemiBold/PlusJakartaSans_600SemiBold.ttf'),
+    'PlusJakartaSans-Bold': require('@expo-google-fonts/plus-jakarta-sans/700Bold/PlusJakartaSans_700Bold.ttf'),
+    'PlusJakartaSans-ExtraBold': require('@expo-google-fonts/plus-jakarta-sans/800ExtraBold/PlusJakartaSans_800ExtraBold.ttf'),
+    'PlusJakartaSans-Italic': require('@expo-google-fonts/plus-jakarta-sans/400Regular_Italic/PlusJakartaSans_400Regular_Italic.ttf'),
+    // Editorial Reading & Story Card Typefaces (100% SIL OFL)
+    'Lora-Regular': require('@expo-google-fonts/lora/400Regular/Lora_400Regular.ttf'),
+    'Lora-Bold': require('@expo-google-fonts/lora/700Bold/Lora_700Bold.ttf'),
+    'Lora-Italic': require('@expo-google-fonts/lora/400Regular_Italic/Lora_400Regular_Italic.ttf'),
+    'Literata-Regular': require('@expo-google-fonts/literata/400Regular/Literata_400Regular.ttf'),
+    'Literata-Italic': require('@expo-google-fonts/literata/400Regular_Italic/Literata_400Regular_Italic.ttf'),
+    'EBGaramond-Regular': require('@expo-google-fonts/eb-garamond/400Regular/EBGaramond_400Regular.ttf'),
+    'EBGaramond-Italic': require('@expo-google-fonts/eb-garamond/400Regular_Italic/EBGaramond_400Regular_Italic.ttf'),
+    'PlayfairDisplay-Regular': require('@expo-google-fonts/playfair-display/400Regular/PlayfairDisplay_400Regular.ttf'),
+    'PlayfairDisplay-Bold': require('@expo-google-fonts/playfair-display/700Bold/PlayfairDisplay_700Bold.ttf'),
+    'PlayfairDisplay-Italic': require('@expo-google-fonts/playfair-display/400Regular_Italic/PlayfairDisplay_400Regular_Italic.ttf'),
+    'CormorantGaramond-Medium': require('@expo-google-fonts/cormorant-garamond/500Medium/CormorantGaramond_500Medium.ttf'),
+    'CormorantGaramond-Italic': require('@expo-google-fonts/cormorant-garamond/500Medium_Italic/CormorantGaramond_500Medium_Italic.ttf'),
+    'LibreBaskerville-Regular': require('@expo-google-fonts/libre-baskerville/400Regular/LibreBaskerville_400Regular.ttf'),
+    'LibreBaskerville-Italic': require('@expo-google-fonts/libre-baskerville/400Regular_Italic/LibreBaskerville_400Regular_Italic.ttf'),
   });
 
   useEffect(() => {

@@ -11,28 +11,29 @@ import {
 } from 'react-native';
 
 export const Fonts = {
-  light: 'CeraPro-Light',
-  regular: 'CeraPro-Medium',
-  medium: 'CeraPro-Medium',
-  bold: 'CeraPro-Bold',
-  black: 'CeraPro-Black',
-  italic: 'CeraPro-Italic',
+  light: 'PlusJakartaSans-Light',
+  regular: 'PlusJakartaSans-Regular',
+  medium: 'PlusJakartaSans-Medium',
+  semibold: 'PlusJakartaSans-SemiBold',
+  bold: 'PlusJakartaSans-Bold',
+  black: 'PlusJakartaSans-ExtraBold',
+  italic: 'PlusJakartaSans-Italic',
 } as const;
 
 export type FontFamilyToken = (typeof Fonts)[keyof typeof Fonts];
 
 /**
- * Resolves the appropriate Cera Pro font variant based on the element's existing styles.
+ * Resolves the appropriate Plus Jakarta Sans (SIL OFL) font variant based on the element's existing styles.
  * If a custom fontFamily is already explicitly declared (e.g. icon fonts, monospace, reader fonts),
  * it returns null to preserve it without interference.
  */
-export function resolveCeraFont(style: StyleProp<TextStyle>): {
+export function resolveAppFont(style: StyleProp<TextStyle>): {
   fontFamily: string;
   fontWeight?: TextStyle['fontWeight'];
 } | null {
   const flattened = StyleSheet.flatten(style);
   if (flattened && flattened.fontFamily) {
-    // Keep custom fonts (Feather, Ionicons, SpaceMono, Georgia, etc.) intact
+    // Keep custom fonts (Feather, Ionicons, SpaceMono, Lora, Literata, etc.) intact
     return null;
   }
 
@@ -42,10 +43,14 @@ export function resolveCeraFont(style: StyleProp<TextStyle>): {
   let fontFamily: string = Fonts.regular;
   if (isItalic) {
     fontFamily = Fonts.italic;
-  } else if (weight === 'bold' || weight === '700' || weight === '600') {
-    fontFamily = Fonts.bold;
   } else if (weight === '800' || weight === '900') {
     fontFamily = Fonts.black;
+  } else if (weight === 'bold' || weight === '700') {
+    fontFamily = Fonts.bold;
+  } else if (weight === '600') {
+    fontFamily = Fonts.semibold;
+  } else if (weight === '500') {
+    fontFamily = Fonts.medium;
   } else if (weight === '300' || weight === '100' || weight === '200') {
     fontFamily = Fonts.light;
   }
@@ -63,7 +68,7 @@ let isPatched = false;
 
 /**
  * Patches React Native's Text and TextInput globally so that all screens, modals,
- * and components default to Cera Pro without requiring manual refactoring of every file.
+ * and components default to Plus Jakarta Sans (SIL OFL) without requiring manual refactoring of every file.
  */
 export function initGlobalTypography(): void {
   if (isPatched) return;
@@ -77,7 +82,7 @@ export function initGlobalTypography(): void {
     if (!OriginalText || !OriginalTextInput) return;
 
     const CustomText = React.forwardRef<RNText, TextProps>((props, ref) => {
-      const fontOverride = resolveCeraFont(props.style);
+      const fontOverride = resolveAppFont(props.style);
       if (!fontOverride) {
         return <OriginalText {...props} ref={ref} />;
       }
@@ -95,7 +100,7 @@ export function initGlobalTypography(): void {
     Object.assign(CustomText, OriginalText);
 
     const CustomTextInput = React.forwardRef<RNTextInput, TextInputProps>((props, ref) => {
-      const fontOverride = resolveCeraFont(props.style);
+      const fontOverride = resolveAppFont(props.style);
       if (!fontOverride) {
         return <OriginalTextInput {...props} ref={ref} />;
       }

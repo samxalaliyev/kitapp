@@ -500,6 +500,13 @@ export default function BookReaderScreen() {
 
   // In-Reader Interactive Tutorial (Step 1 = Tap Word, Step 2 = Instagram Story)
   const [readerTutorialStep, setReaderTutorialStep] = useState<1 | 2 | null>(null);
+  const pendingTutorialStep2Ref = useRef(false);
+  const tutorialSeenRef = useRef(true);
+
+  // Subtle, non-intrusive psychological nudge to share favorite quotes (48h cooldown, auto-hides in 7s)
+  const [showStoryNudge, setShowStoryNudge] = useState(false);
+  const pagesTurnedRef = useRef(0);
+  const nudgeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   // Target real in-text word for Step 1 Interactive Tutorial (from local offline dictionary for 0ms speed!)
   const tutorialTargetWordId = useMemo(() => {
@@ -559,16 +566,76 @@ export default function BookReaderScreen() {
   }));
 
   useEffect(() => {
-    AsyncStorage.getItem('has_seen_reader_tut_v1').then((val) => {
-      if (!val) {
+    Promise.all([
+      AsyncStorage.getItem('has_seen_reader_tut_v2'),
+      AsyncStorage.getItem('has_seen_reader_tut_v1'),
+    ]).then(([v2, v1]) => {
+      if (!v2 && !v1) {
+        tutorialSeenRef.current = false;
         setReaderTutorialStep(1);
+      } else {
+        tutorialSeenRef.current = true;
       }
+    }).catch(() => {
+      tutorialSeenRef.current = true;
     });
   }, []);
 
   const dismissTutorial = useCallback(async () => {
+    pendingTutorialStep2Ref.current = false;
+    tutorialSeenRef.current = true;
     setReaderTutorialStep(null);
-    await AsyncStorage.setItem('has_seen_reader_tut_v1', 'true');
+    await Promise.all([
+      AsyncStorage.setItem('has_seen_reader_tut_v2', 'true'),
+      AsyncStorage.setItem('has_seen_reader_tut_v1', 'true'),
+    ]).catch(() => {});
+  }, []);
+
+  const dismissStoryNudge = useCallback(() => {
+    if (nudgeTimerRef.current) {
+      clearTimeout(nudgeTimerRef.current);
+      nudgeTimerRef.current = null;
+    }
+    setShowStoryNudge(false);
+  }, []);
+
+  // Trigger calm, occasional quote-share reminder after 3 natural page turns (48h cooldown)
+  useEffect(() => {
+    if (currentPage <= 0) return;
+    pagesTurnedRef.current += 1;
+    if (
+      pagesTurnedRef.current !== 3 ||
+      !tutorialSeenRef.current ||
+      readerTutorialStep !== null ||
+      popupWord ||
+      settingsVisible ||
+      storyVisible ||
+      isSelectionMode
+    ) {
+      return;
+    }
+
+    const COOLDOWN_MS = 48 * 60 * 60 * 1000;
+    AsyncStorage.getItem('litera_quote_nudge_last_shown')
+      .then((raw) => {
+        const lastMs = raw ? Number(raw) : 0;
+        if (lastMs && Date.now() - lastMs < COOLDOWN_MS) return;
+        AsyncStorage.setItem('litera_quote_nudge_last_shown', String(Date.now())).catch(() => {});
+        setShowStoryNudge(true);
+        nudgeTimerRef.current = setTimeout(() => {
+          setShowStoryNudge(false);
+          nudgeTimerRef.current = null;
+        }, 7000);
+      })
+      .catch(() => {});
+  }, [currentPage, readerTutorialStep, popupWord, settingsVisible, storyVisible, isSelectionMode]);
+
+  useEffect(() => {
+    return () => {
+      if (nudgeTimerRef.current) {
+        clearTimeout(nudgeTimerRef.current);
+      }
+    };
   }, []);
 
   // Load Settings & Saved words on mount
@@ -945,8 +1012,11 @@ export default function BookReaderScreen() {
         setPopupWord(word.clean);
         setPopupSentenceContext(sentenceText);
         setActiveTappedWordId(word.id);
+        setShowStoryNudge(false);
+        // Never interrupt WordPopup with Step 2 — queue Step 2 until after the user closes the popup
         if (readerTutorialStep === 1) {
-          setReaderTutorialStep(2);
+          pendingTutorialStep2Ref.current = true;
+          setReaderTutorialStep(null);
         }
       }
     },
@@ -1275,67 +1345,137 @@ export default function BookReaderScreen() {
         }}
       />
 
-      {/* Interactive In-Reader Mascot Tutorial Coachmarks */}
-      {readerTutorialStep === 1 ? (
-        <View style={[styles.tutorialBanner, { backgroundColor: '#0f172a', borderColor: '#f59e0b' }]}>
+      {/* Modern In-Reader Interactive Tutorial (never overlaps WordPopup or modals) */}
+      {!popupWord && !settingsVisible && !storyVisible && !isSelectionMode && readerTutorialStep !== null ? (
+        <View
+          style={[
+            styles.tutorialBanner,
+            {
+              backgroundColor: colors.isDark ? '#141824' : '#ffffff',
+              borderColor: colors.isDark ? 'rgba(212, 175, 122, 0.35)' : 'rgba(212, 175, 122, 0.55)',
+            },
+          ]}
+        >
           <View style={styles.tutorialHeaderRow}>
             <View style={styles.tutorialHeaderLeft}>
-              <Image source={MASCOT_READING} style={styles.tutorialMascotAvatar} />
-              <View style={[styles.mascotNameBadge, { backgroundColor: '#f59e0b' }]}>
-                <Text style={styles.mascotNameBadgeText}>{t('reader_tut_mascot_guide')}</Text>
+              <Image
+                source={readerTutorialStep === 1 ? MASCOT_READING : MASCOT_STORY}
+                style={[styles.tutorialMascotAvatar, { borderColor: '#d4af7a' }]}
+              />
+              <View>
+                <View style={styles.tutorialStepDots}>
+                  <View
+                    style={[
+                      styles.tutorialDot,
+                      {
+                        backgroundColor: readerTutorialStep === 1 ? '#d4af7a' : colors.surfaceBorder,
+                        width: readerTutorialStep === 1 ? 18 : 6,
+                      },
+                    ]}
+                  />
+                  <View
+                    style={[
+                      styles.tutorialDot,
+                      {
+                        backgroundColor: readerTutorialStep === 2 ? '#d4af7a' : colors.surfaceBorder,
+                        width: readerTutorialStep === 2 ? 18 : 6,
+                      },
+                    ]}
+                  />
+                </View>
+                <Text style={[styles.tutorialStepLabel, { color: '#d4af7a' }]}>
+                  {readerTutorialStep === 1 ? t('reader_tut_mascot_guide') : t('reader_tut_mascot_story')}
+                </Text>
               </View>
             </View>
             <Pressable
               onPress={dismissTutorial}
-              style={styles.tutorialCloseBtn}
+              style={[
+                styles.tutorialCloseBtn,
+                { backgroundColor: colors.isDark ? 'rgba(255,255,255,0.08)' : 'rgba(15,23,42,0.06)' },
+              ]}
               hitSlop={10}
             >
-              <Feather name="x" size={14} color="#94a3b8" />
+              <Feather name="x" size={14} color={colors.textMuted} />
             </Pressable>
           </View>
 
           <View style={styles.tutorialBody}>
-            <Text style={styles.tutorialTitle}>{t('reader_tut_tap_word_title')}</Text>
-            <Text style={styles.tutorialDesc}>{t('reader_tut_tap_word_desc')}</Text>
+            <Text style={[styles.tutorialTitle, { color: colors.text }]}>
+              {readerTutorialStep === 1 ? t('reader_tut_tap_word_title') : t('reader_tut_story_title')}
+            </Text>
+            <Text style={[styles.tutorialDesc, { color: colors.textMuted }]}>
+              {readerTutorialStep === 1 ? t('reader_tut_tap_word_desc') : t('reader_tut_story_desc')}
+            </Text>
           </View>
 
-          <Pressable
-            onPress={() => setReaderTutorialStep(2)}
-            style={[styles.tutorialNextBtn, { backgroundColor: '#f59e0b' }]}
-          >
-            <Text style={styles.tutorialNextBtnText}>{t('tutorial_next')}</Text>
-            <Feather name="arrow-right" size={13} color="#0d0f17" />
-          </Pressable>
+          <View style={styles.tutorialActionsRow}>
+            <Pressable
+              onPress={dismissTutorial}
+              style={({ pressed }) => [styles.tutorialSkipBtn, pressed && styles.pressed]}
+            >
+              <Text style={[styles.tutorialSkipText, { color: colors.textMuted }]}>
+                {t('tutorial_skip')}
+              </Text>
+            </Pressable>
+            <Pressable
+              onPress={() => {
+                if (readerTutorialStep === 1) {
+                  setReaderTutorialStep(2);
+                  AsyncStorage.setItem('has_seen_reader_tut_v2', 'true').catch(() => {});
+                  tutorialSeenRef.current = true;
+                } else {
+                  dismissTutorial();
+                }
+              }}
+              style={({ pressed }) => [
+                styles.tutorialNextBtn,
+                { backgroundColor: '#d4af7a' },
+                pressed && styles.pressed,
+              ]}
+            >
+              <Text style={styles.tutorialNextBtnText}>
+                {readerTutorialStep === 1 ? t('tutorial_next') : (t('reader_tut_got_it') || 'Anladım')}
+              </Text>
+              <Feather name={readerTutorialStep === 1 ? 'arrow-right' : 'check'} size={13} color="#0d0f17" />
+            </Pressable>
+          </View>
         </View>
-      ) : readerTutorialStep === 2 ? (
-        <View style={[styles.tutorialBanner, { backgroundColor: '#18103a', borderColor: '#e1306c' }]}>
-          <View style={styles.tutorialHeaderRow}>
-            <View style={styles.tutorialHeaderLeft}>
-              <Image source={MASCOT_STORY} style={styles.tutorialMascotAvatar} />
-              <View style={[styles.mascotNameBadge, { backgroundColor: '#e1306c' }]}>
-                <Text style={[styles.mascotNameBadgeText, { color: '#ffffff' }]}>{t('reader_tut_mascot_story')}</Text>
-              </View>
-            </View>
-            <Pressable
-              onPress={dismissTutorial}
-              style={styles.tutorialCloseBtn}
-              hitSlop={10}
-            >
-              <Feather name="x" size={14} color="#94a3b8" />
-            </Pressable>
-          </View>
+      ) : null}
 
-          <View style={styles.tutorialBody}>
-            <Text style={styles.tutorialTitle}>{t('reader_tut_story_title')}</Text>
-            <Text style={styles.tutorialDesc}>{t('reader_tut_story_desc')}</Text>
-          </View>
-
+      {/* Calm, Non-Intrusive Quote Story Nudge (separate from tutorial, 48h cooldown, auto-hides in 7s) */}
+      {showStoryNudge && !popupWord && !settingsVisible && !storyVisible && !isSelectionMode && !readerTutorialStep ? (
+        <View
+          style={[
+            styles.storyNudgePill,
+            {
+              bottom: insets.bottom + 54,
+              backgroundColor: colors.isDark ? 'rgba(20, 24, 36, 0.96)' : 'rgba(255, 255, 255, 0.97)',
+              borderColor: colors.isDark ? 'rgba(212, 175, 122, 0.35)' : 'rgba(212, 175, 122, 0.5)',
+            },
+          ]}
+        >
           <Pressable
-            onPress={dismissTutorial}
-            style={[styles.tutorialNextBtn, { backgroundColor: '#e1306c' }]}
+            onPress={() => {
+              dismissStoryNudge();
+              setIsSelectionMode(true);
+              setSelectModeType('sentence');
+              setSelectedWordIds([]);
+            }}
+            style={styles.storyNudgeContent}
           >
-            <Text style={[styles.tutorialNextBtnText, { color: '#ffffff' }]}>{t('reader_tut_got_it') || 'Anladım'}</Text>
-            <Feather name="check" size={13} color="#ffffff" />
+            <View style={styles.storyNudgeIconWrap}>
+              <Feather name="feather" size={13} color="#d4af7a" />
+            </View>
+            <Text style={[styles.storyNudgeText, { color: colors.text }]} numberOfLines={2}>
+              {t('reader_story_gentle_nudge')}
+            </Text>
+            <View style={styles.storyNudgeCta}>
+              <Text style={styles.storyNudgeCtaText}>Story</Text>
+            </View>
+          </Pressable>
+          <Pressable onPress={dismissStoryNudge} hitSlop={10} style={styles.storyNudgeDismiss}>
+            <Feather name="x" size={13} color={colors.textMuted} />
           </Pressable>
         </View>
       ) : null}
@@ -1383,6 +1523,14 @@ export default function BookReaderScreen() {
           setPopupSentenceContext(null);
           setActiveTappedWordId(null);
           listSavedWords(targetLang).then((list) => setSavedWordsCount(list.length)).catch(() => {});
+          // Smoothly transition to Step 2 ONLY after WordPopup is closed, and persist immediately
+          if (pendingTutorialStep2Ref.current) {
+            pendingTutorialStep2Ref.current = false;
+            tutorialSeenRef.current = true;
+            AsyncStorage.setItem('has_seen_reader_tut_v2', 'true').catch(() => {});
+            AsyncStorage.setItem('has_seen_reader_tut_v1', 'true').catch(() => {});
+            setReaderTutorialStep(2);
+          }
         }}
       />
 
@@ -1815,40 +1963,117 @@ const styles = StyleSheet.create({
     fontWeight: '800',
     letterSpacing: 0.2,
   },
+  tutorialStepDots: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    marginBottom: 3,
+  },
+  tutorialDot: {
+    height: 5,
+    borderRadius: 3,
+  },
+  tutorialStepLabel: {
+    fontSize: 10.5,
+    fontWeight: '700',
+    letterSpacing: 0.4,
+    textTransform: 'uppercase',
+  },
   tutorialBody: {
-    marginBottom: 12,
+    marginBottom: 14,
   },
   tutorialTitle: {
-    color: '#ffffff',
-    fontSize: 15,
+    fontSize: 15.5,
     fontWeight: '800',
     marginBottom: 4,
     letterSpacing: -0.2,
   },
   tutorialDesc: {
-    color: '#cbd5e1',
+    fontSize: 13,
+    lineHeight: 19,
+  },
+  tutorialActionsRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 10,
+  },
+  tutorialSkipBtn: {
+    paddingVertical: 10,
+    paddingHorizontal: 14,
+    borderRadius: Radius.pill,
+  },
+  tutorialSkipText: {
     fontSize: 12.5,
-    lineHeight: 18,
+    fontWeight: '600',
   },
   tutorialNextBtn: {
+    flex: 1,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
     gap: 6,
-    paddingVertical: 10,
-    paddingHorizontal: 16,
+    paddingVertical: 11,
+    paddingHorizontal: 18,
     borderRadius: Radius.pill,
-    alignSelf: 'stretch',
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.25,
-    shadowRadius: 4,
-    elevation: 4,
   },
   tutorialNextBtnText: {
     color: '#0d0f17',
-    fontSize: 12.5,
+    fontSize: 13,
     fontWeight: '800',
+  },
+  storyNudgePill: {
+    position: 'absolute',
+    left: Spacing.md,
+    right: Spacing.md,
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingVertical: 10,
+    paddingLeft: 12,
+    paddingRight: 10,
+    borderRadius: Radius.pill,
+    borderWidth: 1,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 6 },
+    shadowOpacity: 0.22,
+    shadowRadius: 12,
+    elevation: 8,
+    zIndex: 80,
+  },
+  storyNudgeContent: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 9,
+  },
+  storyNudgeIconWrap: {
+    width: 28,
+    height: 28,
+    borderRadius: 14,
+    backgroundColor: 'rgba(212, 175, 122, 0.16)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  storyNudgeText: {
+    flex: 1,
+    fontSize: 12,
+    lineHeight: 16,
+    fontWeight: '600',
+  },
+  storyNudgeCta: {
+    backgroundColor: '#d4af7a',
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: Radius.pill,
+  },
+  storyNudgeCtaText: {
+    color: '#0d0f17',
+    fontSize: 11,
+    fontWeight: '800',
+  },
+  storyNudgeDismiss: {
+    paddingLeft: 8,
+    paddingVertical: 4,
   },
   pressed: {
     opacity: 0.7,

@@ -1,7 +1,8 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useMemo, useRef, useState } from 'react';
 import {
   Alert,
   FlatList,
+  InteractionManager,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -66,14 +67,21 @@ export default function VocabularyScreen() {
 
 
 
-  // Load words, hearts, and game stats
-  const loadData = useCallback(async () => {
-    try {
-      await initVocabularyDatabase();
+  const dbInitializedRef = useRef(false);
+  const lastVocabLoadRef = useRef(0);
+  const lastVocabLangRef = useRef(targetLang);
 
-      // Trigger cloud sync if authenticated
-      if (user?.id) {
-        await syncCloudData(user.id).catch(() => {});
+  // Load words, hearts, and game stats (instant local read; cloud sync runs silently in background)
+  const loadData = useCallback(async (force = true) => {
+    const now = Date.now();
+    const langChanged = lastVocabLangRef.current !== targetLang;
+    if (!force && !langChanged && lastVocabLoadRef.current > 0 && now - lastVocabLoadRef.current < 3000) {
+      return;
+    }
+    try {
+      if (!dbInitializedRef.current) {
+        await initVocabularyDatabase();
+        dbInitializedRef.current = true;
       }
 
       const [words, h, s] = await Promise.all([
@@ -82,21 +90,32 @@ export default function VocabularyScreen() {
         getGameStats(),
       ]);
 
+      lastVocabLoadRef.current = Date.now();
+      lastVocabLangRef.current = targetLang;
       setItems(words);
       setHearts(h);
       setStats(s);
+
+      // Non-blocking background cloud sync (already throttled to 60s inside syncCloudData)
+      if (user?.id) {
+        syncCloudData(user.id)
+          .then(async () => {
+            const refreshed = await listSavedWords(targetLang);
+            setItems((prev) => (prev.length === refreshed.length ? prev : refreshed));
+          })
+          .catch(() => {});
+      }
     } finally {
       setLoading(false);
     }
   }, [targetLang, user?.id]);
 
-  useEffect(() => {
-    loadData();
-  }, [loadData]);
-
   useFocusEffect(
     useCallback(() => {
-      loadData();
+      const task = InteractionManager.runAfterInteractions(() => {
+        loadData(false);
+      });
+      return () => task.cancel();
     }, [loadData]),
   );
 

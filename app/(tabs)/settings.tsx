@@ -39,13 +39,6 @@ import {
   saveNotificationPreferences,
   sendInstantTestNotification,
 } from '@/lib/notifications/notification-service';
-import {
-  FONT_SIZE_PX,
-  getReaderSettings,
-  saveReaderSettings,
-  type FontFamilyChoice,
-  type FontSizeLevel,
-} from '@/lib/reader/settings';
 import { isSoundEffectsEnabled, setSoundEffectsEnabled, playSound } from '@/lib/sound-service';
 import { syncCloudData } from '@/lib/sync/sync-service';
 import { useAppTheme, type ThemeMode } from '@/lib/theme';
@@ -155,7 +148,7 @@ function SettingGroup({
   );
 }
 
-type PickerType = 'theme' | 'fontSize' | 'fontFamily' | 'targetLang' | 'uiLang' | 'notifTime' | null;
+type PickerType = 'theme' | 'targetLang' | 'uiLang' | 'notifTime' | null;
 
 export default function SettingsScreen() {
   const router = useRouter();
@@ -176,8 +169,6 @@ export default function SettingsScreen() {
     restorePurchases,
   } = useAuth();
 
-  const [fontSize, setFontSizeState] = useState<FontSizeLevel>('normal');
-  const [fontFamily, setFontFamilyState] = useState<FontFamilyChoice>('sans');
   const [paywallVisible, setPaywallVisible] = useState(false);
   const [rewardAdVisible, setRewardAdVisible] = useState(false);
   const [syncing, setSyncing] = useState(false);
@@ -232,18 +223,6 @@ export default function SettingsScreen() {
     setActivePicker(null);
     await saveNotificationPreferences(notifEnabled, time, uiLang);
   };
-
-  useEffect(() => {
-    let cancelled = false;
-    getReaderSettings().then((s) => {
-      if (cancelled) return;
-      setFontSizeState(s.fontSize);
-      setFontFamilyState(s.fontFamily);
-    });
-    return () => {
-      cancelled = true;
-    };
-  }, []);
 
   const handleSync = async () => {
     if (!user) {
@@ -353,44 +332,11 @@ export default function SettingsScreen() {
         ? t('plan_monthly').toUpperCase()
         : t('plan_free_badge');
 
-  // Dynamic Multi-language Helpers for Readers & Settings
-  const sizeLabelKey: Record<FontSizeLevel, TranslationKey> = {
-    small: 'size_small',
-    normal: 'size_normal',
-    large: 'size_large',
-    xlarge: 'size_xlarge',
-  };
-  const getFontSizeDisplay = (lvl: FontSizeLevel) => `${t(sizeLabelKey[lvl])} (${FONT_SIZE_PX[lvl]}px)`;
-
-  const fontFamilyKey: Record<FontFamilyChoice, TranslationKey> = {
-    sans: 'font_sans_label',
-    serif: 'font_serif_label',
-    sofia: 'font_sofia_label',
-    outfit: 'font_outfit_label',
-    cabin: 'font_cabin_label',
-  };
-  const getFontFamilyDisplay = (choice: FontFamilyChoice) => t(fontFamilyKey[choice]);
-
   // Options Data for Pickers
   const themeOptions: OptionItem<ThemeMode>[] = [
     { id: 'system', label: t('theme_system_label') },
     { id: 'dark', label: t('theme_dark_label') },
     { id: 'light', label: t('theme_light_label') },
-  ];
-
-  const fontSizeOptions: OptionItem<FontSizeLevel>[] = [
-    { id: 'small', label: getFontSizeDisplay('small') },
-    { id: 'normal', label: getFontSizeDisplay('normal') },
-    { id: 'large', label: getFontSizeDisplay('large') },
-    { id: 'xlarge', label: getFontSizeDisplay('xlarge') },
-  ];
-
-  const fontFamilyOptions: OptionItem<FontFamilyChoice>[] = [
-    { id: 'sans', label: getFontFamilyDisplay('sans') },
-    { id: 'serif', label: getFontFamilyDisplay('serif') },
-    { id: 'sofia', label: getFontFamilyDisplay('sofia') },
-    { id: 'outfit', label: getFontFamilyDisplay('outfit') },
-    { id: 'cabin', label: getFontFamilyDisplay('cabin') },
   ];
 
   const currentTargetLang = getLanguage(targetLang);
@@ -610,18 +556,6 @@ export default function SettingsScreen() {
             onPress={() => setActivePicker('theme')}
           />
           <SettingRow
-            iconName="type"
-            label={t('font_size')}
-            value={getFontSizeDisplay(fontSize)}
-            onPress={() => setActivePicker('fontSize')}
-          />
-          <SettingRow
-            iconName="edit-3"
-            label={t('font_family')}
-            value={getFontFamilyDisplay(fontFamily)}
-            onPress={() => setActivePicker('fontFamily')}
-          />
-          <SettingRow
             iconName="volume-2"
             iconColor="#10b981"
             iconBgColor="rgba(16, 185, 129, 0.12)"
@@ -749,7 +683,7 @@ export default function SettingsScreen() {
             iconColor="#94a3b8"
             iconBgColor="rgba(148, 163, 184, 0.12)"
             label={t('version')}
-            value="1.0.0"
+            value="1.0.1"
             isLast={!user}
           />
         </SettingGroup>
@@ -785,30 +719,6 @@ export default function SettingsScreen() {
           options={themeOptions}
           selectedId={mode}
           onSelect={(id: ThemeMode) => setMode(id)}
-          onClose={() => setActivePicker(null)}
-        />
-
-        <IOSOptionPickerModal
-          visible={activePicker === 'fontSize'}
-          title={t('font_size')}
-          options={fontSizeOptions}
-          selectedId={fontSize}
-          onSelect={(id: FontSizeLevel) => {
-            setFontSizeState(id);
-            saveReaderSettings({ fontSize: id }).catch(() => { });
-          }}
-          onClose={() => setActivePicker(null)}
-        />
-
-        <IOSOptionPickerModal
-          visible={activePicker === 'fontFamily'}
-          title={t('font_family')}
-          options={fontFamilyOptions}
-          selectedId={fontFamily}
-          onSelect={(id: FontFamilyChoice) => {
-            setFontFamilyState(id);
-            saveReaderSettings({ fontFamily: id }).catch(() => { });
-          }}
           onClose={() => setActivePicker(null)}
         />
 

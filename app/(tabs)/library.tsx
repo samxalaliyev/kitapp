@@ -1,6 +1,7 @@
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useMemo, useRef, useState } from 'react';
 import {
   FlatList,
+  InteractionManager,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -49,9 +50,21 @@ export default function LibraryScreen() {
   const [loading, setLoading] = useState(true);
   const [activeTab, setActiveTab] = useState<'all' | 'reading' | 'authors'>('all');
   const [selectedBook, setSelectedBook] = useState<ApiBook | null>(null);
+  const hasLoadedOnceRef = useRef(false);
 
-  const loadLibrary = useCallback(async () => {
-    setLoading(true);
+  // Build static catalog map once (never rebuilt on every tab switch)
+  const catalogMap = useMemo(() => {
+    const map = new Map<string, ApiBook>();
+    for (const b of standardEbooksCatalog as ApiBook[]) {
+      map.set(b.id, b);
+    }
+    return map;
+  }, []);
+
+  const loadLibrary = useCallback(async (silent = false) => {
+    if (!silent && !hasLoadedOnceRef.current) {
+      setLoading(true);
+    }
     try {
       const [savedBooks, progressList] = await Promise.all([
         getAllSavedBooks(),
@@ -63,22 +76,30 @@ export default function LibraryScreen() {
         progressMap.set(p.bookId, p);
       }
 
+      const savedById = new Map<string, (typeof savedBooks)[number]>();
       const allIds = new Set<string>();
-      savedBooks.forEach((s) => allIds.add(s.bookId));
-      progressList.forEach((p) => allIds.add(p.bookId));
-
-      const catalogMap = new Map<string, ApiBook>();
-      for (const b of standardEbooksCatalog as ApiBook[]) {
-        catalogMap.set(b.id, b);
+      for (const s of savedBooks) {
+        allIds.add(s.bookId);
+        savedById.set(s.bookId, s);
       }
+      for (const p of progressList) {
+        allIds.add(p.bookId);
+      }
+
+      const idsArray = Array.from(allIds);
+      // Fetch missing local books in parallel instead of sequential N+1 awaits
+      const localBooks = await Promise.all(
+        idsArray.map((bookId) => (catalogMap.has(bookId) ? Promise.resolve(null) : getBook(bookId))),
+      );
 
       const readingList: LibraryBook[] = [];
       const savedList: LibraryBook[] = [];
       const finishedList: LibraryBook[] = [];
 
-      for (const bookId of allIds) {
+      for (let i = 0; i < idsArray.length; i++) {
+        const bookId = idsArray[i];
         const catalogBook = catalogMap.get(bookId);
-        const local = await getBook(bookId);
+        const local = localBooks[i];
         const progress = progressMap.get(bookId);
 
         const title = catalogBook?.title || local?.title || 'Kitab #' + bookId;
@@ -87,7 +108,7 @@ export default function LibraryScreen() {
         const downloadCount = catalogBook?.downloadCount;
         const percent = Math.min(100, Math.max(0, progress?.percent ?? 0));
 
-        const savedEntry = savedBooks.find((s) => s.bookId === bookId);
+        const savedEntry = savedById.get(bookId);
         const status =
           savedEntry?.status ?? (percent > 0 ? (percent >= 100 ? 'finished' : 'reading') : 'saved');
 
@@ -113,16 +134,20 @@ export default function LibraryScreen() {
       setReading(readingList);
       setSaved(savedList);
       setFinished(finishedList);
+      hasLoadedOnceRef.current = true;
     } catch {
       // Fallback
     } finally {
       setLoading(false);
     }
-  }, [t]);
+  }, [t, catalogMap]);
 
   useFocusEffect(
     useCallback(() => {
-      loadLibrary();
+      const task = InteractionManager.runAfterInteractions(() => {
+        loadLibrary(hasLoadedOnceRef.current);
+      });
+      return () => task.cancel();
     }, [loadLibrary]),
   );
 
